@@ -31,6 +31,8 @@ const uitLink = new URLSearchParams(location.hash.slice(1));
 const inLink = uitLink.get("k"), direct = uitLink.get("ga");
 const code = window.VOORBEELD ? "voorbeeld" : inLink || lees("kiezen-code");
 if (inLink) schrijf("kiezen-code", inLink);
+// De code blijft in het adres staan, zodat een snelkoppeling op het beginscherm van een iPhone hem meeneemt.
+if (code && !window.VOORBEELD) history.replaceState(history.state, "", "#k=" + encodeURIComponent(code));
 // Wie dit toestel gebruikt. Dat is geen slot (dat is de code), alleen zodat ieders keuzes apart blijven.
 let wie = lees("kiezen-wie") || "";
 
@@ -649,22 +651,33 @@ const klaarVoorGebruik = () => {
   if (direct && data.rondes[direct] && !history.state) { history.replaceState({v: "begin"}, ""); history.pushState({v: "keuze", id: direct}, ""); }
   teken();
 };
-const laad = async () => {
-  if (!code) return melding("Open je eigen link", "Deze pagina werkt alleen met de link die je hebt gekregen.");
-  const oud = lees(voorraad());
-  if (oud?.plannen) { data = oud; klaarVoorGebruik(); }
-  const toen = stand;
+// Niet verversen terwijl iemand al ergens mee bezig is.
+const vrij = () => ["begin", "plan", "klaar"].includes(scherm) && !document.getElementById("wat")?.value && !document.getElementById("mee")?.open && !document.querySelector("#inpakken form, .stap[open]");
+const balkje = document.createElement("div"); balkje.setAttribute("role", "status"); app.before(balkje);
+let gehaald = 0;
+const ververs = async () => {
+  const toen = stand, eersteKeer = !data;
   try {
     const r = await vraag({actie: "laad"});
     if (r.fout === "code") { data = null; return melding("Deze link werkt niet meer", "Vraag om een nieuwe link."); }
     if (!r.goed) throw new Error("laden");
-    const eersteKeer = !data; neem(r);
-    // Niet verversen terwijl iemand al ergens mee bezig is.
-    if (eersteKeer) klaarVoorGebruik();
-    else if (toen === stand && ["begin", "plan", "klaar"].includes(scherm) && !document.getElementById("wat")?.value && !document.getElementById("mee")?.open && !document.querySelector("#inpakken form")) { const y = scrollY; teken(); scrollTo(0, y); }
+    neem(r); gehaald = Date.now(); balkje.replaceChildren();
+    if (eersteKeer || (scherm === "wie" && !document.getElementById("naam"))) klaarVoorGebruik();
+    else if (toen === stand && vrij()) { const y = scrollY; teken(); scrollTo(0, y); }
   } catch {
-    if (!data) melding("Laden lukt nu niet", "Kijk of je internet hebt.", ["Opnieuw proberen", () => { app.replaceChildren(maak("p", {class: "laden"}, "Even laden")); laad(); }]);
+    if (data) balkje.replaceChildren(maak("p", {class: "offline"}, "Geen verbinding. Je ziet de laatst bewaarde versie."));
+    else melding("Laden lukt nu niet", "Kijk of je internet hebt.", ["Opnieuw proberen", () => { app.replaceChildren(maak("p", {class: "laden"}, "Even laden")); ververs(); }]);
   }
 };
+const laad = () => {
+  if (!code) return melding("Open je eigen link", "Deze pagina werkt alleen met de link die je hebt gekregen.");
+  const oud = lees(voorraad());
+  if (oud?.plannen) { data = oud; klaarVoorGebruik(); }
+  ververs();
+  addEventListener("online", ververs);
+  // Een app op het beginscherm blijft vaak open staan: bij terugkomen na 5 minuten opnieuw ophalen.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - gehaald > 3e5) ververs(); });
+};
+if ("serviceWorker" in navigator && !window.VOORBEELD) navigator.serviceWorker.register("sw.js").catch(() => {});
 laad();
 })();
