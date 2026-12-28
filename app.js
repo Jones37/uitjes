@@ -66,7 +66,7 @@ const sleutel = () => "kiezen-" + code + "-" + wie + "-" + R.ronde, voorraad = (
 const leeg = () => ({keuzes: {}, liefst: "", opmerking: "", plek: 0, extra: false, bewaard: ""});
 const inhoud = () => JSON.stringify([st.keuzes, st.liefst, st.opmerking.trim()]);
 const vast = () => schrijf(sleutel(), st);
-const neem = d => { if (d.wie && wie && d.wie !== wie) return; data = d; schrijf(voorraad(), d); };
+const neem = d => { if (d.wie && wie && d.wie !== wie) return; if (d.plannen) d.plannen = d.plannen.filter(p => p.soort !== "periodes"); data = d; schrijf(voorraad(), d); };
 const ik = () => data.mensen?.find(m => m.id === wie);
 const kiesRonde = id => {
   R = data.rondes[id];
