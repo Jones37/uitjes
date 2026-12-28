@@ -290,10 +290,61 @@ const stuur = async (knop, fout, bericht, daarna) => {
 };
 const link = (t, u) => typeof u === "string" && u.startsWith("https://") ? maak("a", {href: u, target: "_blank", rel: "noopener noreferrer"}, t) : t;
 const parkeer = k => maak("div", {class: "parkeer"},
-  maak("details", {}, maak("summary", {}, maak("span", {class: "pbord", "aria-hidden": "true"}, "P"), maak("span", {}, maak("b", {}, k.naam), maak("span", {class: "pkort"}, k.kort || k.tarief))),
-    maak("p", {}, k.tarief + (k.zeker === false && !/bevestigd/.test(k.tarief) ? " (niet bevestigd)" : "") + "."), maak("p", {}, k.lopen + "."), maak("p", {}, k.waarom), k.let && maak("p", {}, k.let),
+  maak("details", {}, maak("summary", {}, maak("span", {class: "pbord", "aria-hidden": "true"}, "P"), maak("span", {}, k.kort || k.tarief)),
+    maak("p", {}, maak("b", {}, k.naam)), maak("p", {}, k.tarief + (k.zeker === false && !/bevestigd/.test(k.tarief) ? " (niet bevestigd)" : "") + ". " + k.lopen + "."), maak("p", {}, k.waarom), k.let && maak("p", {}, k.let),
     maak("p", {class: "plinks"}, k.looproute && link("Mooie looproute", k.looproute), k.bron && link("Tarief nakijken", k.bron))),
-  link("Route naar parkeerplek", k.route));
+  maak("a", {href: k.route, target: "_blank", rel: "noopener noreferrer", "aria-label": "Route naar " + k.naam}, "Route"));
+
+// ---- een activiteit: één regel, met foto's en uitleg na een tik ----
+const fotoStrook = fs => maak("div", {class: "fotos", role: "group", "aria-label": "Foto's", tabindex: fs.length > 1 ? "0" : null}, ...fs.filter(f => /^https:\/\/thumb\.wikimedia\.org\//.test(f.u)).map(f => {
+  const beeld = maak("img", {src: f.u, alt: f.wat, width: "480", height: "320", referrerpolicy: "no-referrer", decoding: "async"}), vak = maak("figure", {}, beeld, maak("figcaption", {}, f.wat + ". ", maak("a", {href: f.bron, target: "_blank", rel: "noopener noreferrer"}, "Foto: " + f.door)));
+  beeld.addEventListener("error", () => { const p = vak.parentNode; vak.remove(); if (p && !p.children.length) p.replaceWith(maak("p", {}, "De foto's laden nu niet.")); });
+  return vak;
+}));
+const opKaart = a => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
+const weerzin = w => { const z = w.querySelector(".alleenlezen")?.textContent; return z ? z[0].toUpperCase() + z.slice(1) + "." : ""; };
+const stap = (p, y, w, open) => {
+  const namen = (y.keuzes || []).map(k => k.naam), k0 = p.kies?.find(k => k.stap === y.wat);
+  const geen = k0?.optie === "geen" && k0.van === namen.join("|"), gekozen = y.keuzes?.find(k => k.naam === k0?.optie), x = gekozen ? {...y, ...gekozen} : y;
+  const bij = geen ? "Er komt een nieuw voorstel" : gekozen ? gekozen.naam : y.keuzes ? "Nog kiezen" : "";
+  const kop = [maak("span", {class: "tijd"}, x.tijd), maak("span", {class: "watregel"}, maak("b", {}, x.wat), bij && maak("span", {class: "bij"}, bij)), w].filter(Boolean);
+  if (!x.uitleg && !x.parkeer && !x.fotos && !x.route && !x.link && !x.maps && !x.keuzes) return maak("li", {}, maak("div", {class: "stapkop"}, ...kop));
+  const vak = maak("details", {class: "stap", open: open ? "" : null}, maak("summary", {class: "stapkop"}, ...kop)), li = maak("li", {}, vak), fout = maak("div", {role: "alert"});
+  // Foto's pas ophalen als iemand de activiteit opent; dat scheelt laden onderweg.
+  const fotos = () => { if (vak.open && x.fotos && !geen && !vak.querySelector(".fotos")) vak.querySelector("summary").after(fotoStrook(x.fotos)); };
+  vak.addEventListener("toggle", e => e.target === vak && fotos());
+  const kies = (woorden, optie, soort = "stil", reden) => {
+    const k = maak("button", {class: soort, "aria-label": soort === "tweede" ? woorden + ": " + optie : null}, woorden);
+    k.addEventListener("click", () => stuur(k, fout, {actie: "kies", plan: p.id, stap: y.wat, optie, reden: reden?.value.trim() || ""}, hier => {
+      if (!hier) return;
+      const q = data.plannen.find(z => z.id === p.id), verder = q?.stappen.find(z => z.wat === y.wat);
+      if (!verder) return ga("plan", p.id, true);
+      const nieuw = stap(q, verder, w, true); li.replaceWith(nieuw); nieuw.querySelector("summary").focus({preventScroll: true});
+      if (nieuw.getBoundingClientRect().top < 0) nieuw.scrollIntoView({block: "start"});
+    }));
+    return k;
+  };
+  const vraagNieuw = woorden => {
+    const knop = maak("button", {class: "stil"}, woorden), vakje = maak("div", {class: "zoek"}, knop);
+    knop.addEventListener("click", () => {
+      document.getElementById("reden")?.closest(".zoek").terug();
+      const veld = maak("input", {type: "text", id: "reden", maxlength: "200", autocomplete: "off"});
+      vakje.terug = () => vakje.replaceChildren(knop);
+      vakje.replaceChildren(maak("label", {for: "reden"}, "Waar heb je wel zin in? Hoeft niet."), veld, kies("Vraag een nieuw voorstel", "geen", "stil", veld)); veld.focus();
+    });
+    return vakje;
+  };
+  const links = k => maak("p", {class: "plinks"}, k.maps && link("Bekijk in Google Maps", opKaart(k.maps)), k.route && link("Route", k.route), k.bel && maak("a", {href: "tel:" + k.bel.replace(/\D/g, "")}, "Bel " + k.bel), k.link && link(k.linktekst || "Meer weten", k.link));
+  const mag = !voorbij(p), lijst = () => [maak("p", {}, maak("b", {}, y.vraag || "Wat kiezen jullie?"), " Bel daarna even, want rond feestdagen kunnen tijden anders zijn."),
+    maak("ul", {class: "keuzes"}, ...y.keuzes.map((k, i) => maak("li", {}, maak("p", {class: "knaam"}, maak("b", {}, k.naam), i === 0 && maak("span", {class: "tip"}, "Mijn advies")), maak("p", {}, k.zin),
+      maak("div", {class: "krij"}, k.maps && link("Google Maps", opKaart(k.maps)), mag && (k === gekozen ? maak("span", {class: "tip"}, "Gekozen") : kies("Kies deze", k.naam, "tweede")))))), mag && vraagNieuw("Geen van deze")];
+  const inhoud = geen ? [maak("p", {}, `Doorgegeven${k0.reden ? ": " + k0.reden : ""}. Het nieuwe voorstel komt niet meteen. Is er haast? Zeg het dan ook even in de chat met Claude.`), mag && kies(y.keuzes ? "Toch een van de plekken kiezen" : "Toch dit doen", "")]
+    : y.keuzes && !gekozen ? lijst()
+    : [w && maak("p", {class: "weerlang"}, weerzin(w)), (x.uitleg || x.zin) && maak("p", {}, x.zin || x.uitleg), x.parkeer && parkeer(x.parkeer), links(x), gekozen && maak("details", {class: "anders"}, maak("summary", {}, "Andere plekken"), ...lijst().filter(Boolean)), !y.keuzes && y.ruil && mag && vraagNieuw("Liever iets anders")];
+  vak.append(maak("div", {class: "stapin"}, ...inhoud.filter(Boolean), fout));
+  if (open) fotos();
+  return li;
+};
 
 // ---- dagen van een vakantie ----
 const datumVan = d => { const [j, m, x] = los3(d); return new Date(Date.UTC(j, m - 1, x)); };
@@ -411,7 +462,9 @@ const vulWeer = async p => {
     if (!uren.length || kans < 0 || !graden.length) continue;
     const sneeuw = kans >= 30 && uren.some(i => [71, 73, 75, 77, 85, 86].includes(u.weather_code[i])), soort = sneeuw ? "sneeuw" : kans >= 30 ? "regen" : c <= 1 ? "zon" : "wolk";
     if (kans >= 60) { nat = true; if (r.dataset.buiten) natBuiten = true; }
-    r.replaceChildren(lucht(soort), maak("span", {}, `${Math.round(graden.reduce((a, b) => a + b) / graden.length)} °C, ` + (kans < 30 ? "waarschijnlijk droog" : `${kans}% kans op ${sneeuw ? "sneeuw" : "regen"}`)));
+    const g = Math.round(graden.reduce((a, b) => a + b) / graden.length), zin = `${g} °C, ` + (kans < 30 ? "waarschijnlijk droog" : `${kans}% kans op ${sneeuw ? "sneeuw" : "regen"}`);
+    r.replaceChildren(lucht(soort), maak("span", {"aria-hidden": "true"}, g + "°"), maak("span", {class: "alleenlezen"}, zin));
+    const lang = r.closest("li").querySelector(".weerlang"); if (lang) lang.textContent = zin[0].toUpperCase() + zin.slice(1) + ".";
   }
   if (kop) kop.replaceChildren(maak("a", {href: "https://open-meteo.com/", target: "_blank", rel: "noopener noreferrer"}, "Weer van Open-Meteo"));
   if (nat) document.getElementById("inpakken")?.bijRegen();
@@ -493,7 +546,7 @@ const plan = id => {
       if (x.dag) { dn++; return null; }
       if (!x.plek || !p.van) return null;
       const na = p.stappen[i + 1], a = uur(x.tijd), b = Math.min(24, a + 4, Math.max(a + 1, na?.tijd ? uur(na.tijd) : a + 2));
-      return maak("p", {class: "weer", "data-weer": x.plek.join(), "data-d": plus(p.van, Math.max(0, dn)), "data-van": a, "data-tot": b, "data-buiten": x.buiten ? "1" : null});
+      return maak("span", {class: "weer", "data-weer": x.plek.join(), "data-d": plus(p.van, Math.max(0, dn)), "data-van": a, "data-tot": b, "data-buiten": x.buiten ? "1" : null});
     };
     const beslis = maak("button", {class: "groot"}, "Dit doen we"), dag = maak("input", {type: "date", id: "dag", min: vandaag()});
     dag.value = dagVoor?.id === id ? dagVoor.d : p.van || "";
@@ -510,7 +563,7 @@ const plan = id => {
       p.feiten && maak("dl", {class: "feiten"}, ...p.feiten.flatMap(([k, v]) => [maak("dt", {}, k), maak("dd", {}, v)])),
       p.vooraf?.length && maak("h3", {}, "Vooraf regelen"), p.vooraf?.length && maak("ul", {class: "punten"}, ...p.vooraf.map(([t, u]) => maak("li", {}, link(t, u)))),
       p.mee && meenemen(p), maak("h3", {id: "dagkop"}, "Zo ziet de dag eruit"), maak("p", {id: "weerkop", class: "weerkop"}),
-      maak("ol", {class: "dag"}, ...p.stappen.map((x, i) => { const w = stapweer(x, i); return x.dag ? maak("li", {class: "dagkop"}, x.dag) : maak("li", {}, maak("span", {class: "tijd"}, x.tijd), maak("div", {}, maak("b", {}, x.wat), w, x.uitleg && maak("p", {}, x.uitleg), x.parkeer && parkeer(x.parkeer), x.route && maak("p", {}, link("Route openen", x.route)), x.link && maak("p", {}, link(x.linktekst || "Meer weten", x.link)))); })),
+      maak("ol", {class: "dag"}, ...p.stappen.map((x, i) => { const w = stapweer(x, i); return x.dag ? maak("li", {class: "dagkop"}, x.dag) : stap(p, x, w); })),
       p.regen && maak("details", {id: "regenplan"}, maak("summary", {}, "Plan als het regent"), maak("p", {class: "ruim"}, p.regen)),
       p.status === "groen" ? !p.vastgelegd && maak("div", {class: "balk"}, fout, nee)
         : [maak("label", {for: "dag"}, "Welke dag?"), dag, maak("div", {class: "balk"}, fout, beslis, maak("button", {class: "stil midden", klik: () => ga("wens", id)}, "Liever iets anders"))]);
