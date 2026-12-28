@@ -302,6 +302,8 @@ const weekdag = d => (datumVan(d).getUTCDay() + 6) % 7; // 0 = maandag
 const dagNaam = d => { const [, m, x] = los3(d); return `${DAG[(weekdag(d) + 1) % 7]} ${x} ${MND[m - 1]}`; };
 const reizenVan = p => [...(p.weg || []).map(w => ({...w, zeker: p.status === "groen"})),
   ...data.plannen.filter(x => x.soort !== "vakantie" && x.van && x.tot > x.van && x.van <= p.tot && x.tot >= p.van).map(x => ({van: x.van, tot: x.tot, naam: x.roepnaam || x.naam, zeker: x.status === "groen", plan: x.id}))];
+// Eerste werkdag: de eerste maandag t/m vrijdag na de vakantie, tenzij het plan zelf een datum heeft.
+const werkDag = p => { if (p.werk) return p.werk; let d = plus(p.tot, 1); while (weekdag(d) > 4) d = plus(d, 1); return d; };
 // Wat er op één dag is: op reis, inpakken, uitrusten of vrij, met alles wat er al staat.
 const dagInfo = (d, p, reizen) => {
   const reis = reizen.find(w => w.van <= d && d <= w.tot), straks = !reis && reizen.find(w => w.van === plus(d, 1)), net = !reis && reizen.find(w => w.tot === plus(d, -1));
@@ -312,7 +314,7 @@ const dagInfo = (d, p, reizen) => {
 const dagenVan = p => { const reizen = reizenVan(p), uit = []; for (let d = p.van; d <= p.tot; d = plus(d, 1)) uit.push(dagInfo(d, p, reizen)); return uit; };
 const telling = p => {
   const ds = dagenVan(p), n = f => ds.filter(f).length, weg = n(x => x.reis), over = n(x => !x.soort && !x.eigen.length && !x.uitjes.some(u => u.status === "groen"));
-  return `${ds.length} dagen vrij${weg ? `, ${weg} weg${ds.some(x => x.reis && !x.zeker) ? " (voorstel)" : ""}` : ""}, ${over} nog leeg`;
+  return `${ds.length} dagen vrij${weg ? `, ${weg} weg${ds.some(x => x.reis && !x.zeker) ? " (voorstel)" : ""}` : ""}, ${over} nog leeg. Werk begint ${dagNaam(werkDag(p))}.`;
 };
 const vol = x => x.eigen.length || x.uitjes.some(u => u.status === "groen");
 const strookje = p => p.soort !== "vakantie" ? null : maak("div", {class: "strook"}, maak("div", {class: "blokjes", "aria-hidden": "true"}, ...dagenVan(p).map(x => maak("i", {class: [x.soort || (vol(x) ? "eigen" : "leeg"), x.zeker === false && "mis", weekdag(x.d) === 0 && "ma"].filter(Boolean).join(" ")}))), maak("p", {}, telling(p)));
@@ -321,7 +323,7 @@ const TEKEN = {inpakken: "M4 8h16v11H4zM9 8V5h6v3M9 8v11M15 8v11", uitrusten: "M
 const teken2 = soort => { const t = document.createElement("template"); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TEKEN[soort]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`; return t.content.firstChild; };
 let dagKeuze = {}, netWeg = null;
 const dagenkaart = p => {
-  const reizen = reizenVan(p), eerste = plus(p.van, -weekdag(p.van)), laatste = plus(p.tot, 6 - weekdag(p.tot));
+  const reizen = reizenVan(p), eerste = plus(p.van, -weekdag(p.van)), werk = werkDag(p), laatste = plus(werk, 6 - weekdag(werk));
   const van = reizen.length ? reizen[0].van : p.van, nu = vandaag();
   const kies0 = dagKeuze[p.id] || (nu >= p.van && nu <= p.tot ? nu : van < p.van ? p.van : van);
   const vak = maak("div", {class: "weken"}), paneel = maak("section", {class: "dagpaneel", "aria-live": "polite"}), knoppen = {};
@@ -346,7 +348,7 @@ const dagenkaart = p => {
     if (terug) terug.addEventListener("click", () => stuur(terug, fout, {actie: "dagweg", dag: netWeg.id, terug: true}, hier => { netWeg = null; opnieuw(d)(hier); }));
     paneel.replaceChildren(...[maak("h3", {}, hoofdletter(dagNaam(d))), x.feest && maak("p", {}, x.feest + "."), zin && maak("p", {}, zin()),
       x.reis?.plan && maak("button", {class: "tweede smal", klik: () => ga("plan", x.reis.plan)}, "Dagplan bekijken"),
-      !zin && !x.eigen.length && !x.uitjes.length && maak("p", {}, x.vrij ? "Nog niets gepland." : "Deze dag valt buiten de vakantie."),
+      !zin && !x.eigen.length && !x.uitjes.length && maak("p", {}, x.vrij ? "Nog niets gepland." : d === werk ? "Het werk begint weer." : "Deze dag valt buiten de vakantie."),
       (x.eigen.length > 0 || x.uitjes.length > 0) && maak("ul", {class: "opdag"}, ...x.uitjes.map(u => maak("li", {}, maak("span", {class: "tijd"}, u.status === "groen" ? "Uitje" : "Idee"), maak("b", {}, u.naam), maak("button", {class: "stil", "aria-label": u.naam + " bekijken", klik: () => ga("plan", u.id)}, "Bekijken"))), ...eigen), terug,
       passend.length > 0 && maak("div", {}, maak("p", {}, "Past op deze dag:"), ...passend.slice(0, 2).map(u => maak("button", {class: "stil links", klik: () => { dagVoor = {id: u.id, d}; ga("plan", u.id); }}, u.naam))),
       d >= nu ? maak("details", {open: false}, maak("summary", {}, "Zelf iets op deze dag zetten"), form) : fout].filter(Boolean));
@@ -357,13 +359,15 @@ const dagenkaart = p => {
     const ds = Array.from({length: 7}, (_, i) => dagInfo(plus(w, i), p, reizen)), rijtje = maak("div", {class: "week"});
     ds.forEach((x, i) => {
       const [, m, dd] = los3(x.d), items = [...x.uitjes.map(u => [u.status === "groen" ? "uitje" : "idee", u.naam]), ...x.eigen.map(e => ["eigen", (e.tijd ? e.tijd + " " : "") + e.wat])];
-      const lees = [dagNaam(x.d), x.d === nu && "vandaag", x.feest, x.soort && {weg: "weg", inpakken: "inpakken", uitrusten: "uitrusten"}[x.soort] + (x.zeker ? "" : ", voorstel"), ...items.map(t => (t[0] === "idee" ? "idee: " : "") + t[1]), !x.vrij && "buiten de vakantie"].filter(Boolean).join(", ");
+      const lees = [dagNaam(x.d), x.d === nu && "vandaag", x.feest, x.soort && {weg: "weg", inpakken: "inpakken", uitrusten: "uitrusten"}[x.soort] + (x.zeker ? "" : ", voorstel"), ...items.map(t => (t[0] === "idee" ? "idee: " : "") + t[1]), x.d === werk ? "werk begint" : !x.vrij && "buiten de vakantie"].filter(Boolean).join(", ");
       const k = knoppen[x.d] = maak("button", {class: ["dagvak", !x.vrij && "buiten", x.d < nu && "om", x.d === nu && "nu"].filter(Boolean).join(" "), style: `grid-column:${i + 1}`, "data-dag": x.d, "aria-label": lees, klik: () => toonDag(x.d)},
         maak("span", {class: "cijfer"}, String(dd), (dd === 1 || x.d === p.van) && maak("small", {}, MND[m - 1].slice(0, 3))),
         maak("span", {class: "inhoud"}, x.feest && maak("span", {class: "feest"}, x.feest), ...items.map(t => maak("span", {class: "item " + t[0]}, t[1]))));
       rijtje.append(k);
       if (x.soort === "inpakken" || x.soort === "uitrusten") rijtje.append(maak("span", {class: "band rust" + (x.zeker ? "" : " mis"), "aria-hidden": "true", style: `grid-column:${i + 1}`}, teken2(x.soort), maak("span", {}, hoofdletter(x.soort))));
     });
+    const wi = ds.findIndex(x => x.d === werk);
+    if (wi >= 0) rijtje.append(maak("span", {class: "band werk begin", "aria-hidden": "true", style: `grid-column:${wi + 1}/${Math.max(wi + 2, 6)}`}, maak("span", {}, "Werk begint")));
     for (const g of reizen) {
       const a = ds.findIndex(x => x.d >= g.van && x.d <= g.tot), b = ds.findLastIndex(x => x.d >= g.van && x.d <= g.tot);
       if (a >= 0) rijtje.append(maak("span", {class: `band weg${g.zeker ? "" : " mis"}${ds[a].d === g.van ? " begin" : ""}${ds[b].d === g.tot ? " eind" : ""}`, "aria-hidden": "true", style: `grid-column:${a + 1}/${b + 2}`}, maak("span", {}, (g.zeker ? "Weg: " : "Voorstel: ") + g.naam)));
