@@ -375,7 +375,7 @@ const dagenkaart = p => {
     vak.append(rijtje);
   }
   toonDag(knoppen[kies0] ? kies0 : p.van);
-  return [maak("h3", {}, "Dag voor dag"), maak("p", {class: "zin"}, hoofdletter(telling(p)) + "." + (reizen.length ? "" : teKiezen(p) ? " Kiezen jullie een land, dan komen de reisdagen hier." : "")), vak];
+  return [maak("h3", {}, "Dag voor dag"), maak("p", {class: "zin"}, hoofdletter(telling(p)) + (reizen.length ? "" : teKiezen(p) ? " Kiezen jullie een land, dan komen de reisdagen hier." : "")), vak];
 };
 let dagVoor = null;
 
