@@ -279,7 +279,9 @@ const belNaam = k => `${k.naam} bellen`;
 const volgende = p => {
   const n = dagen(p.van), nu = new Date(), klok = String(nu.getHours()).padStart(2, "0") + ":" + String(nu.getMinutes()).padStart(2, "0"), stappen = []; let nr = -1;
   for (const x of p.stappen) { if (x.dag) nr++; else stappen.push({...x, d: plus(p.van, Math.max(0, nr))}); }
-  const bij = x => p.kies?.find(k => k.stap === x.wat)?.optie, dag = d => ["vandaag", "morgen"][dagen(d)] || DAG[(weekdag(d) + 1) % 7], komt = stappen.filter(x => x.d > vandaag() || (x.d === vandaag() && x.tijd > klok));
+  // Een keuze of een nee telt alleen zolang de plekken van toen er nog staan.
+  const bij = x => { const k = p.kies?.find(q => q.stap === x.wat), namen = (x.keuzes || []).map(q => q.naam); return !k || !x.keuzes || (k.optie === "geen" ? k.van === namen.join("|") : namen.includes(k.optie)) ? k?.optie : ""; };
+  const dag = d => ["vandaag", "morgen"][dagen(d)] || DAG[(weekdag(d) + 1) % 7], komt = stappen.filter(x => x.d > vandaag() || (x.d === vandaag() && x.tijd > klok));
   const eten = () => {
     for (const x of komt.filter(q => q.keuzes && dagen(q.d) <= 7)) {
       if (!bij(x)) return {d: x.d, kop: `Kies waar jullie ${dag(x.d)} eten`, zin: `Er staan ${x.keuzes.length} plekken klaar. Mijn advies: ${x.keuzes[0].naam}.`, stap: x.wat, knop: "Plek kiezen"};
