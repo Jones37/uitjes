@@ -695,6 +695,49 @@ const meenemen = p => {
   return geheel;
 };
 
+// ---- route van één dag: kaart en rijtijden. De kaart laadt pas als iemand hem opent. ----
+const duur = m => m < 60 ? m + " min" : `${Math.floor(m / 60)} uur${m % 60 ? ` en ${m % 60} min` : ""}`;
+const haalKaart = () => haalKaart.bezig ||= new Promise((ja, nee) => {
+  const map = window.VOORBEELD ? "site/" : "", s = maak("script", {src: map + "leaflet.js"});
+  s.onload = () => ja(window.L); s.onerror = () => { haalKaart.bezig = null; s.remove(); nee(); };
+  document.head.prepend(maak("link", {rel: "stylesheet", href: map + "leaflet.css"})); document.head.append(s);
+});
+const punten = t => t.split(" ").map(x => x.split(",").map(Number));
+const rit = r => {
+  const auto = r.stukken.filter(s => s.lijn), vak = maak("div", {class: "ritkaart"}), rijen = [];
+  let toonStuk = () => {};
+  const kies = i => { rijen.forEach((k, n) => k.setAttribute("aria-pressed", String(n === i && k.getAttribute("aria-pressed") !== "true"))); toonStuk(rijen.findIndex(k => k.getAttribute("aria-pressed") === "true")); };
+  const lijst = maak("ol", {class: "ritten"}, ...r.stukken.map(s => {
+    if (!s.lijn) return maak("li", {}, maak("div", {class: "ritrij"}, maak("span", {class: "tijd"}, s.tijd), maak("span", {class: "watregel"}, s.lopen), maak("span", {class: "maat"}, s.duur)));
+    const i = rijen.length, k = maak("button", {class: "ritrij", "aria-pressed": "false", klik: () => kies(i)}, maak("span", {class: "tijd"}, s.tijd), maak("span", {class: "watregel"}, maak("span", {class: "stopnr", "aria-hidden": "true"}, String(i + 2)), s.naar), maak("span", {class: "maat"}, `${duur(s.min)}, ${s.km} km`, s.omweg && maak("small", {}, `${s.omweg} min extra`)));
+    rijen.push(k); return maak("li", {}, k);
+  }));
+  const som = n => auto.reduce((t, s) => t + s[n], 0);
+  const geheel = maak("details", {class: "rit"}, maak("summary", {}, `Route: ${duur(som("min"))} rijden, ${som("km")} km`), vak, lijst, maak("p", {class: "klein"}, "Zonder files. De lijn is vereenvoudigd. Extra: zoveel langer rijd je door die stop."), maak("p", {class: "plinks"}, link("Hele route in Google Maps", r.maps)));
+  geheel.addEventListener("toggle", async () => {
+    if (!geheel.open || vak.children.length) return;
+    vak.append(maak("p", {}, "Kaart laden"));
+    try {
+      const L = await haalKaart(), doek = maak("div", {class: "doek", role: "group", "aria-label": "Kaart met de route"});
+      vak.replaceChildren(doek);
+      // Eén vinger schuift de pagina, twee vingers schuiven de kaart.
+      const kaart = L.map(doek, {preferCanvas: true, dragging: !L.Browser.mobile, scrollWheelZoom: false, zoomSnap: .25, maxZoom: 13, zoomControl: false});
+      kaart.attributionControl.setPrefix(false); L.control.zoom({position: "bottomleft", zoomInTitle: "Dichterbij", zoomOutTitle: "Verder weg"}).addTo(kaart);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 13, referrerPolicy: "origin", attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(kaart);
+      const lijnen = auto.map(s => { const l = punten(s.lijn); L.polyline(l, {color: "#fff", weight: 8, interactive: false}).addTo(kaart); return L.polyline(l, {color: "#1f6b8a", weight: 4, interactive: false}).addTo(kaart); });
+      const stops = [[auto[0].van, punten(auto[0].lijn)[0]], ...auto.map(s => [s.naar, punten(s.lijn).at(-1)])];
+      stops.forEach(([naam, plek], i) => L.marker(plek, {keyboard: false, zIndexOffset: -i * 1000, icon: L.divIcon({className: "stopnr", html: String(i + 1), iconSize: [24, 24]})}).bindTooltip(maak("span", {}, naam), {direction: "top", offset: [0, -10]}).addTo(kaart));
+      toonStuk = i => {
+        lijnen.forEach((l, n) => l.setStyle({color: n === i ? "#b32f16" : "#1f6b8a", weight: n === i ? 6 : 4}));
+        kaart.fitBounds(i < 0 ? L.latLngBounds(lijnen.flatMap(l => l.getLatLngs())) : lijnen[i].getBounds(), {padding: [24, 24], animate: !matchMedia("(prefers-reduced-motion:reduce)").matches});
+      };
+      kaart.setView([52, 5], 7); toonStuk(rijen.findIndex(k => k.getAttribute("aria-pressed") === "true"));
+    } catch { vak.replaceChildren(maak("p", {}, "De kaart laden lukt nu niet. De tijden hieronder kloppen wel.")); }
+  });
+  geheel.addEventListener("toggle", () => { if (!geheel.open && !vak.querySelector(".doek")) vak.replaceChildren(); });
+  return geheel;
+};
+
 const plan = (id, hier = false) => {
   const p = data.plannen.find(x => x.id === id);
   if (!p) return ga("begin", "", true);
@@ -728,11 +771,11 @@ const plan = (id, hier = false) => {
     // Per dag een eigen lijst. Een dag die geweest is, klapt dicht.
     const groepen = []; let nr = -1;
     p.stappen.forEach((x, i) => {
-      if (x.dag || !groepen.length) { nr++; groepen.push({d: p.van && p.tot > p.van ? plus(p.van, nr) : "", naam: x.dag, ol: maak("ol", {class: "dag"}), weer: x.dag && dagweer(i, nr)}); }
+      if (x.dag || !groepen.length) { nr++; groepen.push({d: p.van && p.tot > p.van ? plus(p.van, nr) : "", naam: x.dag, ol: maak("ol", {class: "dag"}), weer: x.dag && dagweer(i, nr), rit: x.rit?.stukken && rit(x.rit)}); }
       if (x.dag) stapweer(x, i); else groepen[groepen.length - 1].ol.append(stap(p, x, stapweer(x, i)));
     });
     // Elke dag heeft een eigen knop, zodat er één dag tegelijk op het scherm past.
-    const dagdelen = groepen.map((q, i) => ["dag" + i, groepen.length > 1 ? hoofdletter((q.naam || "").replace(/^(\S\S)\S*( \d+).*$/, "$1$2")) : "Dagplan", maak("div", {"data-dagdeel": "dag" + i}, q.naam && maak("h3", {class: "alleenlezen"}, q.naam), q.weer || (!p.stappen[0].dag && dagweer(-1, 0)), q.ol)]);
+    const dagdelen = groepen.map((q, i) => ["dag" + i, groepen.length > 1 ? hoofdletter((q.naam || "").replace(/^(\S\S)\S*( \d+).*$/, "$1$2")) : "Dagplan", maak("div", {"data-dagdeel": "dag" + i}, q.naam && maak("h3", {class: "alleenlezen"}, q.naam), q.weer || (!p.stappen[0].dag && dagweer(-1, 0)), q.rit, q.ol)]);
     const regen = p.regen && maak("details", {id: "regenplan"}, maak("summary", {}, "Plan als het regent"), maak("p", {}, p.regen));
     const teRegelen = (p.vooraf || []).filter(([, u]) => u || !hier), vooraf = teRegelen.length ? [maak("h3", {}, "Vooraf regelen"), maak("ul", {class: "punten"}, ...teRegelen.map(([t, u]) => maak("li", {}, link(t, u))))] : [];
     const mee = p.mee && meenemen(p), vakken = {...Object.fromEntries(dagdelen.map(q => [q[0], q[2]])), meenemen: maak("div", {}, ...vooraf, mee)}, knopjes = maak("div", {class: "keuzebalk", role: "group", "aria-label": "Dagplan of meenemen"});

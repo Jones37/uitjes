@@ -147,6 +147,20 @@ details[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
 .feiten,.meer{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin-top:8px}.feiten dt,.meer dd{color:var(--zacht)}.feiten dd,.meer dt{font-weight:650}
 .feiten+details,.feiten+.keuzebalk{margin-top:12px}.meer{display:block;margin:0}.meer dt{margin-top:8px}.meer+ul{padding:8px 0}.meer+ul a{display:flex;align-items:center;min-height:var(--tik)}
 
+/* ---- route ---- */
+.rit{border-top:1px solid var(--lijn)}.rit .klein{color:var(--zacht);font-size:var(--s)}
+.ritkaart{height:240px;display:grid;place-items:center;border-radius:var(--rond);overflow:hidden;background:var(--vulling)}.ritkaart p{padding:16px;text-align:center}
+.doek{width:100%;height:100%;isolation:isolate;font:inherit}
+.doek .leaflet-control-attribution{font-size:var(--xs)}.doek .leaflet-bar a{width:44px;height:44px;line-height:44px;color:#1d2b4f}
+.doek .leaflet-tooltip{font-size:var(--s);color:#1d2b4f}
+.stopnr{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:var(--pil);background:#1d2b4f;color:#fff;font-size:var(--s);font-weight:750;line-height:1;font-variant-numeric:tabular-nums}
+.leaflet-marker-icon.stopnr{border:2px solid #fff}
+.ritten li+li{border-top:1px solid var(--lijn)}
+.ritrij{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--tik);padding:4px 0;border:0;border-radius:0;background:none;text-align:left;font-weight:400}
+.ritrij .tijd{width:40px;flex:none}.ritrij .watregel{flex:1;min-width:0}.ritrij .watregel:has(.stopnr){display:flex;align-items:center;gap:8px}.ritrij .stopnr{flex:none}.ritrij .maat{flex:none;max-width:46%;text-align:right;font-size:var(--s);font-variant-numeric:tabular-nums}.ritrij small{display:block;color:var(--zacht);font-size:var(--xs)}
+button.ritrij .watregel{font-weight:650}.ritrij[aria-pressed=true]{background:var(--vulling)}
+@media(prefers-color-scheme:dark){.ritrij .stopnr{background:var(--inkt);color:var(--opinkt)}.doek .leaflet-tile-pane{filter:brightness(.8)}}
+
 /* ---- meenemen ---- */
 .tas li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:var(--tik)}
 .tas li label{flex:1;display:flex;align-items:center;gap:12px;min-height:var(--tik);margin:0;font-size:var(--m);color:var(--inkt);cursor:pointer;overflow-wrap:anywhere}

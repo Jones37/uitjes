@@ -1,7 +1,7 @@
 // Bewaart alleen de lege site op het toestel, zodat hij ook zonder internet opent. Reisplannen, de code en antwoorden gaan hier nooit doorheen.
 // V wordt bij het publiceren ingevuld. Noodknop: zet NOOD op true, dan ruimt dit zichzelf op.
-const V = "9e34af9c", NOOD = false, NAAM = "uitjes-" + V, Q = V === "dev" ? "" : "?v=" + V;
-const DELEN = ["./", ...["stijl.css", "config.js", "beelden.js", "tijdlijn.js", "app.js"].map(f => f + Q), "beginscherm.js", "letter.woff2", "letter-ext.woff2", "icoon-180.png", "icoon-192.png"];
+const V = "62ceea66", NOOD = false, NAAM = "uitjes-" + V, Q = V === "dev" ? "" : "?v=" + V;
+const DELEN = ["./", ...["stijl.css", "config.js", "beelden.js", "tijdlijn.js", "app.js"].map(f => f + Q), "beginscherm.js", "leaflet.js", "leaflet.css", "letter.woff2", "letter-ext.woff2", "icoon-180.png", "icoon-192.png"];
 self.addEventListener("install", e => { self.skipWaiting(); if (!NOOD) e.waitUntil(caches.open(NAAM).then(c => c.addAll(DELEN.map(u => new Request(u, {cache: "no-cache"}))))); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("uitjes-") && (NOOD || k !== NAAM)) await caches.delete(k);
