@@ -143,3 +143,5 @@ label[for=dag]{margin-top:20px;font-weight:650;color:var(--inkt)}
 .dag .kaartknop{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0;font-size:16px;color:var(--inkt)}.kaartknop .lijnbeeld{width:18px;height:18px;color:var(--koraal)}
 .dagweer{margin:8px 0 6px;padding:12px;border-radius:8px;background:var(--vulling);color:var(--inkt);font-weight:400;min-height:128px}.dag .dagweer p,.dagweer p{color:var(--inkt);margin:0;font-size:16px;font-weight:600;line-height:1.35}.dagweer ul{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.dag .dagweer li,.dagweer li{border:0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center;font-size:16px;line-height:1.25;font-variant-numeric:tabular-nums}.dagweer li span{grid-column:1/-1}.dagweer svg{width:26px;height:26px}.dagweer b{font-size:20px}.bron{font-size:13px;margin-top:20px}
 .s-plan>.beeld .foto{aspect-ratio:2/1}
+.foto.weg,.beeld:has(.foto.weg) .door{display:none}
+.idee:has(.foto.weg){display:block}

@@ -24,9 +24,9 @@ const LIJN = {
   parkeren: "M4 3h16v18H4zM9.500 17V7H13a3 3 0 0 1 0 6H9.500"};
 const lijnbeeld = naam => { const t = document.createElement("template"); t.innerHTML = `<svg class="lijnbeeld" viewBox="0 0 24 24" aria-hidden="true"><path d="${LIJN[naam]}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>`; return t.content.firstChild; };
 const MAAT = u => typeof u === "string" && /^https:\/\/thumb\.wikimedia\.org\/.*\/960px-/.test(u);
-// Een foto in het formaat dat nodig is; laden lukt niet: dan blijft een rustig vlak met een lijntekening over.
+// Een foto in het formaat dat nodig is; zonder foto blijft een groot beeld weg en krijgt een klein vakje een icoon.
 const foto = (f, breed, anders = "plek", tekst = "") => {
-  const vak = maak("span", {class: "foto"}), leeg = () => vak.replaceChildren(lijnbeeld(anders));
+  const vak = maak("span", {class: "foto"}), leeg = () => breed > 250 ? vak.classList.add("weg") : vak.replaceChildren(lijnbeeld(anders));
   if (!f || !MAAT(f.u)) { leeg(); return vak; }
   const beeld = maak("img", {src: f.u.replace("/960px-", `/${breed}px-`), alt: tekst, width: "360", height: "240", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer"});
   beeld.addEventListener("error", leeg); vak.append(beeld); return vak;
