@@ -31,14 +31,16 @@ const uitLink = new URLSearchParams(location.hash.slice(1));
 const inLink = uitLink.get("k"), direct = uitLink.get("ga");
 const code = window.VOORBEELD ? "voorbeeld" : inLink || lees("kiezen-code");
 if (inLink) schrijf("kiezen-code", inLink);
+// Wie dit toestel gebruikt. Dat is geen slot (dat is de code), alleen zodat ieders keuzes apart blijven.
+let wie = lees("kiezen-wie") || "";
 
 // ---- verbinding ----
 const vraag = async (bericht, ms = 25000) => {
-  if (window.VOORBEELD) return window.VOORBEELD(bericht);
+  if (window.VOORBEELD) return window.VOORBEELD({...bericht, wie});
   const stop = new AbortController(), klok = setTimeout(() => stop.abort(), ms);
   try {
     // text/plain houdt het een eenvoudig verzoek; Apps Script beantwoordt geen voorcontrole van de browser.
-    const r = await fetch(ADRES, {method: "POST", credentials: "omit", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({...bericht, code}), signal: stop.signal});
+    const r = await fetch(ADRES, {method: "POST", credentials: "omit", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({...bericht, code, wie}), signal: stop.signal});
     return await r.json();
   } finally { clearTimeout(klok); }
 };
@@ -46,11 +48,12 @@ const vraag = async (bericht, ms = 25000) => {
 // ---- toestand ----
 let data = null, R = null, st = null, scherm = "", terugNaarEinde = false, bezig = false, stand = 0, jaar = 0;
 const nummer = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
-const sleutel = () => "kiezen-" + code + "-" + R.ronde;
+const sleutel = () => "kiezen-" + code + "-" + wie + "-" + R.ronde, voorraad = () => "kiezen-inhoud-" + code + "-" + wie;
 const leeg = () => ({keuzes: {}, liefst: "", opmerking: "", plek: 0, extra: false, bewaard: ""});
 const inhoud = () => JSON.stringify([st.keuzes, st.liefst, st.opmerking.trim()]);
 const vast = () => schrijf(sleutel(), st);
-const neem = d => { data = d; schrijf("kiezen-inhoud-" + code, d); };
+const neem = d => { if (d.wie && wie && d.wie !== wie) return; data = d; schrijf(voorraad(), d); };
+const ik = () => data.mensen?.find(m => m.id === wie);
 const kiesRonde = id => {
   R = data.rondes[id];
   const hier = lees(sleutel());
@@ -81,7 +84,7 @@ const start = () => {
   toon("start",
     maak("div", {class: "boven"}, naarBegin()),
     maak("h1", {class: "titel"}, R.titel),
-    maak("p", {class: "zin"}, R.intro),
+    maak("p", {class: "zin"}, R.intro), wieLijn(),
     maak("div", {class: "stapel"}, ...o.slice().reverse().map(x => maak("div", {class: "kaart"}, plaat(x)))),
     maak("div", {class: "balk"}, maak("button", {class: "groot", klik: () => { vast(); verder(); }}, Object.keys(st.keuzes).length ? "Verdergaan" : "Beginnen")));
 };
@@ -145,7 +148,7 @@ const einde = () => {
   const knop = maak("button", {class: "groot"}, "Klaar");
   knop.addEventListener("click", () => bewaar(knop, fout));
   toon("einde",
-    maak("h2", {class: "titel"}, "Wil je nog iets zeggen?"),
+    maak("h2", {class: "titel"}, "Wil je nog iets zeggen" + (ik()?.naam ? ", " + ik().naam : "") + "?"),
     maak("label", {for: "op", id: "uitleg"}, "Hoeft niet. Mis je een plek, schrijf die dan hier."),
     vak, rijen(),
     maak("div", {class: "balk"}, fout, knop,
@@ -155,7 +158,7 @@ const einde = () => {
 };
 const bewaar = async (knop, fout) => {
   if (knop.disabled) return;
-  const wat = inhoud();
+  const wat = inhoud(), van = wie;
   if (wat === st.bewaard) return klaar();
   knop.disabled = true; knop.textContent = "Even bewaren"; fout.replaceChildren();
   // Hetzelfde antwoord houdt bij een nieuwe poging hetzelfde nummer, zodat het nooit dubbel in de lijst komt.
@@ -165,6 +168,7 @@ const bewaar = async (knop, fout) => {
   try {
     const r = await vraag({actie: "bewaar", ronde: R.ronde, id: st.poging.id, keuzes: st.keuzes, liefst: st.liefst, opmerking: st.opmerking.trim()});
     if (!r || !r.goed) throw new Error("geweigerd");
+    if (van !== wie) return;
     st.bewaard = wat; vast(); neem(r); if (data.rondes[R.ronde]) R = data.rondes[R.ronde];
     if (toen === stand) klaar();
   } catch {
@@ -262,7 +266,8 @@ const begin = () => {
       maak("section", {}, kop, rijen, oud.length > 0 && maak("details", {}, maak("summary", {}, "Geweest"), lijst(oud.sort(op).reverse()))),
       maak("section", {}, maak("h2", {class: "tussen"}, "Ideeën voor een dagje weg"),
         ideeen.length ? maak("ul", {class: "ideeen"}, ...ideeen.map(idee)) : maak("p", {class: "zin"}, "Zeg waar je zin in hebt, dan komt hier een compleet plan."),
-        maak("button", {class: "tweede", klik: () => ga("nieuw")}, "Uitje vragen"))));
+        maak("button", {class: "tweede", klik: () => ga("nieuw")}, "Uitje vragen"))),
+    wieLijn());
   scrollTo(0, history.state?.y || 0);
 };
 const hoofdletter = t => t[0].toUpperCase() + t.slice(1);
@@ -430,7 +435,7 @@ const meenemen = p => {
   const stuurMee = (doe, t, x, opnieuw) => {
     fout.replaceChildren(); pas(doe, t, x); opnieuw();
     rijtjeMee = rijtjeMee.then(async () => {
-      try { const a = await vraag({actie: "mee", plan: p.id, tas: t.id, doe, wat: x}); if (!a?.goed) throw new Error("geweigerd"); schrijf("kiezen-inhoud-" + code, data); }
+      try { const a = await vraag({actie: "mee", plan: p.id, tas: t.id, doe, wat: x}); if (!a?.goed) throw new Error("geweigerd"); schrijf(voorraad(), data); }
       catch { pas({aan: "uit", uit: "aan", erbij: "eraf", eraf: "erbij"}[doe], t, x); opnieuw(true); fout.replaceChildren(maak("p", {class: "fout"}, `"${x}" is niet bewaard. Kijk of je internet hebt en probeer het opnieuw.`)); }
     });
   };
@@ -552,16 +557,44 @@ const ga = (v, id = "", vervang = false) => {
   history[vervang ? "replaceState" : "pushState"]({v, id}, ""); teken();
 };
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-addEventListener("popstate", () => { if (data) teken(); });
+addEventListener("popstate", () => { if (data && (ik() || !data.mensen)) teken(); });
+
+// ---- wie ben je ----
+const wieLijn = () => ik() ? maak("p", {class: "wie"}, `Je bent ${ik().naam || "nog zonder naam"}. `, maak("button", {class: "stil", klik: wieBenJe}, "Wisselen")) : null;
+const word = async m => {
+  const was = wie; wie = m.id; schrijf("kiezen-wie", wie);
+  // De gegevens van de ander horen bij de ander; haal je eigen antwoorden op.
+  if (was !== wie && data?.wie !== wie) { data = null; app.replaceChildren(maak("p", {class: "laden"}, "Even laden")); return laad(); }
+  schrijf(voorraad(), data); klaarVoorGebruik();
+};
+const wieBenJe = () => {
+  const m = data.mensen;
+  toon("wie", maak("h1", {class: "titel"}, "Wie ben je?"), maak("p", {class: "zin"}, "Dan blijven jullie antwoorden uit elkaar. Je hoeft dit maar één keer te kiezen."),
+    maak("div", {class: "namen"}, ...m.map(x => maak("button", {class: "tweede", klik: () => x.naam ? word(x) : hoeHeetJe(x)}, x.naam || "Iemand anders"))));
+};
+const hoeHeetJe = m => {
+  const veld = maak("input", {type: "text", id: "naam", maxlength: "30", autocomplete: "given-name"}), fout = maak("div", {role: "alert"}), knop = maak("button", {class: "groot", type: "submit"}, "Verder");
+  const form = maak("form", {novalidate: true}, maak("label", {class: "ruim", for: "naam"}, "Je voornaam"), veld, maak("div", {class: "balk"}, fout, knop));
+  form.addEventListener("submit", async e => {
+    e.preventDefault(); const naam = veld.value.trim(); if (knop.disabled) return;
+    if (!naam) { fout.replaceChildren(maak("p", {class: "fout"}, "Vul eerst je voornaam in.")); return veld.focus(); }
+    knop.disabled = true; knop.textContent = "Even bewaren"; fout.replaceChildren();
+    const was = wie; wie = m.id;
+    try { const r = await vraag({actie: "naam", naam}); if (!r?.goed) throw new Error("geweigerd"); neem(r); await word(m); }
+    catch { wie = was; knop.disabled = false; knop.textContent = "Verder"; fout.replaceChildren(maak("p", {class: "fout"}, "Nog niet bewaard. Kijk of je internet hebt en probeer het opnieuw.")); }
+  });
+  toon("wie", maak("div", {class: "boven"}, maak("button", {class: "stil", klik: wieBenJe}, "Terug")), maak("h1", {class: "titel"}, "Hoe heet je?"), form);
+};
 
 // ---- laden ----
 const klaarVoorGebruik = () => {
+  if (data.mensen && !ik()) return wieBenJe();
   if (direct && data.rondes[direct] && !history.state) { history.replaceState({v: "begin"}, ""); history.pushState({v: "keuze", id: direct}, ""); }
   teken();
 };
 const laad = async () => {
   if (!code) return melding("Open je eigen link", "Deze pagina werkt alleen met de link die je hebt gekregen.");
-  const oud = lees("kiezen-inhoud-" + code);
+  const oud = lees(voorraad());
   if (oud?.plannen) { data = oud; klaarVoorGebruik(); }
   const toen = stand;
   try {
