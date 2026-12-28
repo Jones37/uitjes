@@ -7,7 +7,7 @@ const s = (naam, eig = {}, ...kind) => { const e = document.createElementNS(NS, 
 const h = (naam, klas) => { const e = document.createElement(naam); if (klas) e.className = klas; return e; };
 const DAG = d => Date.UTC(...d.split("-").map((x, i) => i === 1 ? x - 1 : +x)) / 864e5;
 const erbij = (m, n) => { const [j, k] = m.split("-").map(Number), t = j * 12 + k - 1 + n; return Math.floor(t / 12) + "-" + String(t % 12 + 1).padStart(2, "0"); };
-const BOVEN = 24, HOOG = 30, H = 92;
+const BOVEN = 20, HOOG = 24, H = 68;
 
 return (begin, plannen, periodes, {wanneer, woord, vandaag, naarMaand}) => {
   const el = h("div"), vak = h("div", "landschap"), regel = h("p", "uitleg"); el.append(vak, regel);
@@ -30,21 +30,21 @@ return (begin, plannen, periodes, {wanneer, woord, vandaag, naarMaand}) => {
       const m = erbij(start, i), a = X(dag(m + "-01")), b = X(dag(erbij(m, 1) + "-01")), naam = MAANDEN[+m.slice(5) - 1];
       if (m === maand) svg.append(s("rect", {class: "kader", x: a + 1, y: 1, width: b - a - 2, height: BOVEN + HOOG, rx: 6}));
       else if (i && m !== erbij(maand, 1)) svg.append(s("path", {class: "tik", d: `M${a} ${BOVEN}v${HOOG}`}));
-      svg.append(s("text", {class: "maand" + (m === maand ? " aan" : ""), x: (a + b) / 2, y: 17, "text-anchor": "middle"}, W > 900 ? naam : W > 420 ? (naam === "maart" ? "mrt" : naam.slice(0, 3)) : naam[0].toUpperCase()));
+      svg.append(s("text", {class: "maand" + (m === maand ? " aan" : ""), x: (a + b) / 2, y: 14, "text-anchor": "middle"}, W > 900 ? naam : W > 420 ? (naam === "maart" ? "mrt" : naam.slice(0, 3)) : naam[0].toUpperCase()));
     }
     staven = ps.map(x => {
       const b = Math.max(X(x.b), Math.min(W, X(x.a) + 9)), a = Math.min(X(x.a), b - 9), breedte = b - a, st = x.p.status;
-      const staaf = s("rect", {class: "staaf " + st, x: a + 1.25, y: BOVEN + 4.25, width: breedte - 2.5, height: HOOG - 8.5, rx: Math.min(5, breedte / 3)});
+      const staaf = s("rect", {class: "staaf " + st, x: a + 1.25, y: BOVEN + 3.25, width: breedte - 2.5, height: HOOG - 6.5, rx: Math.min(5, breedte / 3)});
       if (st === "oranje") staaf.setAttribute("fill", `url(#${id})`);
       svg.append(staaf);
       if (st === "groen" && breedte > 18) svg.append(s("path", {class: "teken", d: `M${(a + b) / 2 - 5} ${midden}l4 4l7-8`}));
       return {x, a, b};
     });
-    for (const q of periodes) if (q.van < einde() && q.tot >= start) { const a = X(Math.max(0, dag(q.van))), b = X(Math.min(lang(), dag(q.tot) + 1)); svg.append(s("rect", {class: "dun " + q.kleur, x: a, y: BOVEN + HOOG + 4, width: Math.max(4, b - a), height: 5, rx: 2.5})); }
+    for (const q of periodes) if (q.van < einde() && q.tot >= start) { const a = X(Math.max(0, dag(q.van))), b = X(Math.min(lang(), dag(q.tot) + 1)); svg.append(s("rect", {class: "dun " + q.kleur, x: a, y: BOVEN + HOOG + 3, width: Math.max(4, b - a), height: 4, rx: 2})); }
     const vrij = [];
     // De langste vakanties krijgen het eerst een naam; wat niet past blijft leeg.
     for (const v of [...staven].sort((p, q) => (q.b - q.a) - (p.b - p.a))) {
-      const kort = v.x.p.naam.replace(/s?vakantie$/, ""), br = kort.length * 7.6, mid = Math.min(W - br / 2, Math.max(br / 2, (v.a + v.b) / 2));
+      const kort = v.x.p.naam.replace(/s?vakantie$/, ""), br = kort.length * 6.6, mid = Math.min(W - br / 2, Math.max(br / 2, (v.a + v.b) / 2));
       if (v.x.p.soort !== "vakantie" || vrij.some(([a, b]) => mid - br / 2 < b + 4 && mid + br / 2 > a - 4)) continue;
       vrij.push([mid - br / 2, mid + br / 2]); v.naam = s("text", {class: "naampje", x: mid, y: H - 5, "text-anchor": "middle"}, kort); svg.append(v.naam);
     }
@@ -63,7 +63,7 @@ return (begin, plannen, periodes, {wanneer, woord, vandaag, naarMaand}) => {
     if (e.key === "Enter" && gekozen) return open(gekozen);
     if (n === undefined) return; e.preventDefault(); if (ps[n]) wijs(ps[n]);
   });
-  new ResizeObserver(() => { if (Math.round(vak.clientWidth) !== W) teken(); }).observe(vak); zoek(); wijs(null);
+  new ResizeObserver(() => requestAnimationFrame(() => { if (Math.round(vak.clientWidth) !== W) teken(); })).observe(vak); zoek(); wijs(null);
   return {el, maand: m => {
     maand = m; const oud = start;
     while (m >= einde()) start = erbij(start, 12); while (m < start) start = erbij(start, -12);

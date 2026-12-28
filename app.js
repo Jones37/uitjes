@@ -32,8 +32,26 @@ const foto = (f, breed, anders = "plek", tekst = "") => {
   beeld.addEventListener("error", leeg); vak.append(beeld); return vak;
 };
 const beeldVan = o => o.stappen?.find(x => x.fotos)?.fotos[0] || (Object.hasOwn(BEELDEN, o.beeld) ? BEELDEN[o.beeld] : null);
-const door = f => f && maak("a", {class: "door", href: f.bron, target: "_blank", rel: "noopener noreferrer"}, "Foto: " + f.door);
-const grootBeeld = o => { const f = beeldVan(o); return maak("div", {class: "beeld"}, foto(f, 960, "plek", f?.wat), door(f)); };
+const grootBeeld = o => { const f = beeldVan(o); return maak("div", {class: "beeld"}, maak("button", {"aria-label": "Foto groot bekijken: " + (f?.wat || o.naam), klik: () => kijk([f], 0)}, foto(f, 960))); };
+// Foto's groot bekijken. Veeg voor de volgende; een tik op de foto haalt hem dichterbij. Hier staat ook wie de foto maakte.
+let kijker = null;
+const kijk = (fs, nr) => {
+  const rij = maak("ul", {}, ...fs.map(f => {
+    const vlak = maak("div", {class: "vlak"}), knop = maak("button", {"aria-label": "Dichterbij: " + (f.wat || "foto"), "aria-pressed": "false"}, maak("img", {src: f.u, alt: f.wat || "", width: "960", height: "640", decoding: "async", referrerpolicy: "no-referrer"}));
+    knop.addEventListener("click", e => {
+      const b = knop.getBoundingClientRect(), x = (e.clientX - b.left) / b.width || .5, y = (e.clientY - b.top) / b.height || .5, dicht = vlak.classList.toggle("dichtbij");
+      knop.setAttribute("aria-pressed", String(dicht)); if (dicht) vlak.scrollTo(knop.offsetWidth * x - vlak.clientWidth / 2, knop.offsetHeight * y - vlak.clientHeight / 2);
+    });
+    vlak.append(knop);
+    return maak("li", {}, vlak, maak("p", {}, f.wat && f.wat + ". ", maak("a", {href: f.bron, target: "_blank", rel: "noopener noreferrer"}, "Foto: " + f.door)));
+  }));
+  kijker = maak("dialog", {class: "kijker", "aria-label": "Foto's"}, maak("button", {class: "sluit", klik: () => history.back()}, "Sluiten"), rij);
+  kijker.addEventListener("cancel", e => { e.preventDefault(); history.back(); });
+  document.body.append(kijker); kijker.showModal(); rij.scrollLeft = rij.clientWidth * nr;
+  // De terugknop en de veeg terug sluiten alleen de foto.
+  history.pushState({...history.state, foto: true}, "");
+};
+const sluitFoto = () => { kijker.close(); kijker.remove(); kijker = null; };
 
 // ---- opslag op dit toestel ----
 const los = {};
@@ -90,20 +108,30 @@ const favorieten = () => met("ja").length ? met("ja") : met("misschien");
 // Drie hoofddelen, op elk hoofdscherm op dezelfde plek. Alles daaronder is één stap diep en heeft "Terug".
 const HOOFD = ["nu", "kalender", "ideeen"];
 const TABS = {nu: ["Nu", "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM12 7v5l3 2"], kalender: ["Kalender", "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"], ideeen: ["Ideeën", "M12 3l2.600 5.600l6 .700l-4.500 4.100l1.200 6L12 16.400L6.700 19.400l1.200-6L3.400 9.300l6-.700z"]};
-const tabbalk = naam => maak("nav", {class: "tabs", "aria-label": "Hoofddelen"}, ...HOOFD.map(t => {
-  const k = maak("button", {"aria-current": t === naam ? "page" : null, klik: () => t === naam ? scrollTo({top: 0, behavior: kaal ? "auto" : "smooth"}) : ga(t)}), svg = document.createElement("template");
+// Het menu wordt één keer gemaakt en staat onder #app, het enige deel dat schuift. Zo kan het nooit meeschuiven of blijven hangen.
+const menu = maak("nav", {class: "tabs", "aria-label": "Hoofddelen", hidden: true}, ...HOOFD.map(t => {
+  const k = maak("button", {"data-deel": t, klik: () => scherm === t ? app.scrollTo({top: 0, behavior: kaal ? "auto" : "smooth"}) : ga(t)}), svg = document.createElement("template");
   svg.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TABS[t][1]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
   k.append(svg.content.firstChild, maak("span", {}, TABS[t][0])); return k;
 }));
+app.after(menu);
+// Inzoomen staat uit. Safari op de iPhone slaat de instelling in de pagina over, daarom ook hier.
+for (const e of ["gesturestart", "gesturechange"]) document.addEventListener(e, x => x.preventDefault(), {passive: false});
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
+// De iPhone schuift de hele pagina omhoog voor het toetsenbord en zet hem niet altijd terug.
+const typt = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && document.activeElement.type !== "checkbox";
+const zetRecht = () => setTimeout(() => { if (!typt() && (scrollX || scrollY)) scrollTo(0, 0); }, 80);
+document.addEventListener("focusout", zetRecht); window.visualViewport?.addEventListener("resize", zetRecht);
 const toon = (naam, ...delen) => {
-  scherm = naam; stand++; bezig = false; app.className = "s-" + naam + (naam === "kalender" ? " breed" : "");
+  scherm = naam; stand++; bezig = false; app.className = "s-" + naam;
   app.replaceChildren(...delen.flat().filter(Boolean));
-  app.append(...HOOFD.includes(naam) ? [tabbalk(naam)] : []);
-  scrollTo(0, 0);
+  menu.hidden = ![...HOOFD, "plan"].includes(naam); document.body.classList.toggle("metmenu", !menu.hidden);
+  for (const k of menu.children) k.dataset.deel === tab ? k.setAttribute("aria-current", "page") : k.removeAttribute("aria-current");
+  app.scrollTop = 0;
   const h = app.querySelector("h1,h2");
   if (h) { h.tabIndex = -1; h.focus({preventScroll: true}); }
 };
-const melding = (kop, tekst, knop) => toon("melding", maak("h2", {class: "titel"}, kop), maak("p", {class: "zin"}, tekst), knop && maak("div", {class: "balk"}, maak("button", {class: "groot", klik: knop[1]}, knop[0])));
+const melding = (kop, tekst, knop) => toon("melding", maak("h1", {class: "titel"}, kop), maak("p", {class: "zin"}, tekst), knop && maak("div", {class: "balk"}, maak("button", {class: "groot", klik: knop[1]}, knop[0])));
 
 // ---- schermen ----
 const start = () => {
@@ -111,8 +139,8 @@ const start = () => {
   toon("start",
     maak("div", {class: "boven"}, naarBegin()),
     maak("h1", {class: "titel"}, R.titel),
-    maak("p", {class: "zin"}, R.intro), wieLijn(),
-    maak("div", {class: "drie"}, ...o.map(x => foto(beeldVan(x), 330))),
+    maak("p", {class: "zin"}, R.intro),
+    maak("div", {class: "drieluik"}, ...o.map(x => foto(beeldVan(x), 330))),
     maak("div", {class: "balk"}, maak("button", {class: "groot", klik: () => { vast(); verder(); }}, Object.keys(st.keuzes).length ? "Verdergaan" : "Beginnen")));
 };
 const verder = () => {
@@ -143,14 +171,14 @@ const kaart = () => {
         : st.plek > 0 ? maak("button", {class: "stil", klik: () => { st.plek--; vast(); kaart(); }}, "Vorige") : naarBegin(),
       maak("span", {}, rechts)),
     beeld,
-    maak("h2", {class: "titel"}, o.naam), maak("p", {class: "plek"}, o.plek),
+    maak("h1", {class: "titel"}, o.naam), maak("p", {class: "plek"}, o.plek),
     o.advies && maak("p", {class: "advies"}, o.advies),
     maak("p", {class: "zin"}, o.zin),
     maak("dl", {class: "feiten"}, ...o.feiten.flatMap(([k, v]) => [maak("dt", {}, k), maak("dd", {}, v)])),
     maak("details", {}, maak("summary", {}, "Meer weten"),
       maak("dl", {class: "meer"}, ...o.meer.flatMap(([k, v]) => [maak("dt", {}, k), maak("dd", {}, v)])),
       maak("ul", {}, ...o.links.filter(l => l[1].startsWith("https://")).map(([t, u]) => maak("li", {}, maak("a", {href: u, target: "_blank", rel: "noopener noreferrer"}, t))))),
-    maak("div", {class: "balk"}, maak("div", {class: "drie", role: "group", "aria-label": `${R.vraag} ${o.naam}`},
+    maak("div", {class: "balk"}, maak("div", {class: "antwoord", role: "group", "aria-label": `${R.vraag} ${o.naam}`},
       ...Object.keys(WOORD).map(k => { const b = maak("button", {"aria-pressed": String(gekozen === k)}, WOORD[k]); b.addEventListener("click", () => kies(k, b)); return b; }))));
 };
 const favoriet = () => {
@@ -159,7 +187,7 @@ const favoriet = () => {
   if (f.some(o => o.id === st.liefst)) return einde();
   const kies = id => { st.liefst = id; vast(); einde(); };
   toon("favoriet",
-    maak("h2", {class: "titel"}, "Welke het liefst?"),
+    maak("h1", {class: "titel"}, "Welke het liefst?"),
     maak("ul", {class: "rijen"}, ...f.map(o => maak("li", {}, maak("button", {class: "kies", klik: () => kies(o.id)}, foto(beeldVan(o), 250), maak("span", {}, o.naam))))),
     maak("div", {class: "balk"}, maak("button", {class: "groot", klik: () => kies("")}, "Maakt me niet uit")));
 };
@@ -175,7 +203,7 @@ const einde = () => {
   const knop = maak("button", {class: "groot"}, "Klaar");
   knop.addEventListener("click", () => bewaar(knop, fout));
   toon("einde",
-    maak("h2", {class: "titel"}, "Wil je nog iets zeggen" + (ik()?.naam ? ", " + ik().naam : "") + "?"),
+    maak("h1", {class: "titel"}, "Wil je nog iets zeggen" + (ik()?.naam ? ", " + ik().naam : "") + "?"),
     maak("label", {for: "op", id: "uitleg"}, "Hoeft niet. Mis je een plek, schrijf die dan hier."),
     vak, rijen(),
     maak("div", {class: "balk"}, fout, knop,
@@ -208,7 +236,7 @@ const klaar = () => {
   t.innerHTML = '<svg class="vink" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="M50 6a44 44 0 1 1-.1 0"/><path pathLength="1" d="M30 52l14 14 27-31"/></svg>';
   const samen = (R.samen || []).map(id => R.opties.find(o => o.id === id)).filter(Boolean);
   toon("klaar", t.content.firstChild,
-    maak("h2", {}, "Bewaard"), maak("p", {class: "zin ruim"}, "Je hoeft niets meer te doen."),
+    maak("h1", {}, "Bewaard"), maak("p", {class: "zin ruim"}, "Je hoeft niets meer te doen."),
     samen.length > 0 && maak("p", {class: "advies ruim"}, "Dit vinden jullie allebei leuk: " + samen.map(o => o.naam).join(", ") + "."),
     maak("div", {class: "balk"}, maak("button", {class: "tweede", klik: () => ga("ideeen")}, "Naar de ideeën"),
       maak("button", {class: "stil midden", klik: () => { st.plek = R.opties.length; einde(); }}, "Toch iets veranderen")));
@@ -261,17 +289,17 @@ const TREDE = ["Ontvangen", "Wordt uitgezocht", "Klaar"];
 const ideeen = () => {
   const nu = plannen().filter(p => !voorbij(p)), stem = nu.filter(teKiezen).sort(op), los = nu.filter(p => p.soort !== "vakantie" && p.status !== "groen" && !(p.wens && !p.stappen)).sort(op);
   const oud = plannen().filter(p => p.soort !== "vakantie" && voorbij(p) && p.status === "groen").sort(op).reverse(), vz = verzoeken();
-  toon("ideeen", maak("h1", {class: "titel"}, "Ideeën"),
+  toon("ideeen", maak("h1", {class: "alleenlezen"}, "Ideeën"),
     ...stem.map(p => { const r = data.rondes[p.keuze]; return maak("section", {class: "stem"}, maak("h2", {class: "tussen"}, r.titel),
-      maak("div", {class: "drie"}, ...r.opties.slice(0, 3).map(o => foto(beeldVan(o), 330))),
+      maak("div", {class: "drieluik"}, ...r.opties.slice(0, 3).map(o => foto(beeldVan(o), 330))),
       maak("button", {class: r.mijn ? "tweede" : "groot", klik: () => ga("keuze", p.keuze)}, r.mijn ? "Mijn keuze bekijken" : p.kiesknop || "Meekiezen")); }),
     maak("h2", {class: "tussen"}, "Een dagje weg"),
     los.length ? maak("ul", {class: "ideeen"}, ...los.map(idee)) : maak("p", {class: "zin"}, "Zeg waar je zin in hebt, dan komt hier een compleet plan."),
     maak("button", {class: "tweede", klik: () => ga("nieuw")}, "Uitje vragen"),
     vz.length > 0 && maak("section", {}, maak("h2", {class: "tussen"}, "Jullie verzoeken"), maak("ul", {class: "verzoeken"}, ...vz.map(v => maak("li", {}, maak("b", {}, v.wat),
       maak("ol", {class: "voortgang", "aria-label": "Stand: " + TREDE[v.trede - 1]}, ...TREDE.map((t, i) => maak("li", {class: i < v.trede ? "af" : null}, t))), v.trede === 3 && maak("button", {class: "stil", klik: () => ga("plan", v.id)}, "Voorstel bekijken")))),
-      maak("p", {class: "bij"}, "Claude zoekt het uit, maar niet meteen. Is er haast? Zeg het dan ook in de chat.")),
-    oud.length > 0 && maak("details", {}, maak("summary", {}, "Geweest"), lijst(oud)), wieLijn());
+      maak("p", {class: "bij"}, "Uitzoeken gebeurt niet meteen. Haast? Zeg het ook in de chat.")),
+    oud.length > 0 && maak("details", {}, maak("summary", {}, "Geweest"), lijst(oud)));
 };
 
 // ---- De volgende stap: één ding dat nu aan de beurt is ----
@@ -315,9 +343,8 @@ const stapKaart = (p, wissel) => {
     });
     acties.push(maak("a", {href: "tel:" + v.bel.bel.replace(/\D/g, "")}, "Bel " + v.bel.bel), gebeld);
   } else if (v.knop) acties.push(maak("button", {klik: () => {
-    wissel(v.mee ? "meenemen" : "dagplan");
-    if (v.mee) { const m = document.getElementById("mee"); if (m) { m.open = true; m.scrollIntoView({block: "start"}); m.querySelector("summary").focus({preventScroll: true}); } return; }
-    const li = [...document.querySelectorAll(".stap")].find(e => e.querySelector(".watregel b").textContent === v.stap); if (li) { li.open = true; li.scrollIntoView({block: "start"}); li.querySelector("summary").focus({preventScroll: true}); } }}, v.knop));
+    if (v.mee) { wissel("meenemen"); const m = document.getElementById("mee"); if (m) { m.open = true; m.scrollIntoView({block: "start"}); m.querySelector("summary").focus({preventScroll: true}); } return; }
+    const li = [...document.querySelectorAll(".stap")].find(e => e.querySelector(".watregel b").textContent === v.stap); if (li) { wissel(li.closest("[data-dagdeel]").dataset.dagdeel); li.open = true; li.scrollIntoView({block: "start"}); li.querySelector("summary").focus({preventScroll: true}); } }}, v.knop));
   return maak("section", {class: "stapnu", "aria-label": "Nu aan de beurt"}, maak("h1", {}, v.kop), maak("p", {}, v.zin), acties.length > 0 && maak("div", {class: "acties"}, ...acties), fout);
 };
 // Verzoeken: waar het staat. "bezig" wordt in het blad gezet als het uitzoeken begint.
@@ -362,11 +389,15 @@ const parkeer = k => maak("div", {class: "parkeer"},
   maak("a", {href: k.route, target: "_blank", rel: "noopener noreferrer", "aria-label": "Route naar " + k.naam}, "Route"));
 
 // ---- een activiteit: één regel, met foto's en uitleg na een tik ----
-const fotoStrook = fs => maak("div", {class: "fotos", role: "group", "aria-label": "Foto's", tabindex: fs.length > 1 ? "0" : null}, ...fs.filter(f => /^https:\/\/thumb\.wikimedia\.org\//.test(f.u)).map(f => {
-  const beeld = maak("img", {src: f.u, alt: f.wat, width: "480", height: "320", referrerpolicy: "no-referrer", decoding: "async"}), vak = maak("figure", {}, beeld, maak("figcaption", {}, f.wat + ". ", maak("a", {href: f.bron, target: "_blank", rel: "noopener noreferrer"}, "Foto: " + f.door)));
-  beeld.addEventListener("error", () => { const p = vak.parentNode; vak.remove(); if (p && !p.children.length) p.replaceWith(maak("p", {}, "De foto's laden nu niet.")); });
-  return vak;
-}));
+const fotoStrook = alle => {
+  const fs = alle.filter(f => MAAT(f.u)), strook = maak("div", {class: "fotos", role: "group", "aria-label": "Foto's"});
+  strook.append(...fs.map((f, i) => {
+    const beeld = maak("img", {src: f.u.replace("/960px-", "/500px-"), alt: "", width: "480", height: "320", referrerpolicy: "no-referrer", decoding: "async"}), knop = maak("button", {"aria-label": "Foto groot bekijken: " + f.wat, klik: () => kijk(fs, i)}, beeld);
+    beeld.addEventListener("error", () => { knop.remove(); if (!strook.children.length) strook.replaceWith(maak("p", {}, "De foto's laden nu niet.")); });
+    return knop;
+  }));
+  return strook;
+};
 const kaartknop = (naam, zoek) => { const a = maak("a", {class: "kaartknop", href: opKaart(zoek), target: "_blank", rel: "noopener noreferrer", "aria-label": naam + " in Google Maps"}, lijnbeeld("plek"), "Maps"); return a; };
 const opKaart = a => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
 const weerzin = w => { const z = w.querySelector(".alleenlezen")?.textContent; return z ? z[0].toUpperCase() + z.slice(1) + "." : ""; };
@@ -375,7 +406,7 @@ const stap = (p, y, w, open) => {
   const geen = k0?.optie === "geen" && k0.van === namen.join("|"), gekozen = y.keuzes?.find(k => k.naam === k0?.optie), x = gekozen ? {...y, ...gekozen} : y;
   const bij = geen ? "Er komt een nieuw voorstel" : gekozen ? gekozen.naam : y.keuzes ? "Nog kiezen" : "";
   const soort = x.maps && /hotel/i.test(x.maps) || /^Inchecken/.test(x.wat) ? "bed" : y.keuzes || /eten|ontbijt|lunch|pannenkoek/i.test(x.wat) ? "eten" : /^Parkeren/.test(x.wat) ? "parkeren" : /^(Vertrek|Naar huis)/.test(x.wat) ? "auto" : "plek";
-  const kop = [foto(geen ? null : x.fotos?.[0], 250, soort), maak("span", {class: "watregel"}, maak("b", {}, x.wat), maak("span", {class: "bij"}, maak("span", {class: "tijd"}, x.tijd), bij && " " + bij)), w].filter(Boolean);
+  const kop = [maak("span", {class: "tijd"}, x.tijd), foto(geen ? null : x.fotos?.[0], 250, soort), maak("span", {class: "watregel"}, maak("b", {}, x.wat), bij && maak("span", {class: "bij"}, bij)), w].filter(Boolean);
   if (!x.uitleg && !x.parkeer && !x.fotos && !x.route && !x.link && !x.maps && !x.keuzes) return maak("li", {}, maak("div", {class: "stapkop"}, ...kop));
   const vak = maak("details", {class: "stap", open: open ? "" : null}, maak("summary", {class: "stapkop"}, ...kop)), li = maak("li", {}, vak), fout = maak("div", {role: "alert"});
   // Foto's pas ophalen als iemand de activiteit opent; dat scheelt laden onderweg.
@@ -454,7 +485,7 @@ const kalender = () => {
   const info = d => dagInfo(d, hoort(d) || {van: "9", tot: "0"}, reizen);
   const vak = maak("div", {class: "weken"}), paneel = maak("section", {class: "dagpaneel", "aria-live": "polite"}), onder = maak("div"), titel = maak("h1", {class: "maandnaam", "aria-live": "polite"});
   let knoppen = {};
-  const opnieuw = d => hier => { if (!hier) return; const y = scrollY; gekozenDag = d; kalender(); scrollTo(0, y); document.querySelector(`[data-dag="${d}"]`)?.focus({preventScroll: true}); };
+  const opnieuw = d => hier => { if (!hier) return; const y = app.scrollTop; gekozenDag = d; kalender(); app.scrollTop = y; document.querySelector(`[data-dag="${d}"]`)?.focus({preventScroll: true}); };
   const toonDag = d => {
     gekozenDag = d;
     for (const k in knoppen) knoppen[k].setAttribute("aria-pressed", String(k === d));
@@ -476,7 +507,7 @@ const kalender = () => {
     if (terug) terug.addEventListener("click", () => stuur(terug, fout, {actie: "dagweg", dag: netWeg.id, terug: true}, hier => { netWeg = null; opnieuw(d)(hier); }));
     const vrijTekst = [x.feest, ...x.per.map(q => q.naam), v && !bezet && v.naam].filter(Boolean).join(", ");
     const openen = maak("details", {}, maak("summary", {}, "Zelf iets op deze dag zetten"), form);
-    openen.addEventListener("toggle", () => { if (openen.open) { wat.focus(); wat.setSelectionRange(wat.value.length, wat.value.length); } });
+    wat.addEventListener("focus", () => setTimeout(() => wat.setSelectionRange(wat.value.length, wat.value.length)), {once: true});
     paneel.replaceChildren(...[maak("h2", {}, hoofdletter(dagNaam(d))), vrijTekst && maak("p", {}, vrijTekst + "."), ...x.per.filter(q => q.bezet && q.zin).map(q => maak("p", {}, q.zin)), zin && maak("p", {}, zin()),
       x.reis?.plan && maak("button", {class: "tweede smal", klik: () => ga("plan", x.reis.plan)}, "Dagplan bekijken"),
       werk.has(d) && maak("p", {}, "Het werk begint weer."),
@@ -484,7 +515,7 @@ const kalender = () => {
       (x.eigen.length > 0 || x.uitjes.length > 0) && maak("ul", {class: "opdag"}, ...x.uitjes.map(u => maak("li", {}, maak("span", {class: "tijd"}, u.status === "groen" ? "Uitje" : "Idee"), maak("b", {}, u.naam), maak("button", {class: "stil", "aria-label": u.naam + " bekijken", klik: () => ga("plan", u.id)}, "Bekijken"))), ...eigen), terug,
       passend.length > 0 && maak("div", {}, maak("p", {}, "Past op deze dag:"), ...passend.slice(0, 2).map(u => maak("button", {class: "stil links", klik: () => { dagVoor = {id: u.id, d}; ga("plan", u.id); }}, u.naam))),
       d >= nu ? openen : fout].filter(Boolean));
-    knoppen[d].closest(".week").after(paneel);
+    paneel.hidden = false;
   };
   // Balken in één week: elke balk krijgt de eerste vrije regel, zodat ze nooit over elkaar vallen.
   const weekrij = (ma, m) => {
@@ -496,10 +527,10 @@ const kalender = () => {
     };
     const raakt = q => q.van <= zo && q.tot >= ma, banden = [];
     for (const q of periodes().filter(q => raakt(q) && q.tot > q.van)) banden.push(balk(q.van, q.tot, q.naam, "per " + q.kleur + (q.los ? " los" : "")));
-    for (const q of reizen.filter(raakt)) banden.push(balk(q.van, q.tot, (q.zeker ? "Weg: " : "Voorstel: ") + q.naam, "weg" + (q.zeker ? "" : " mis")));
+    for (const q of reizen.filter(raakt)) banden.push(balk(q.van, q.tot, q.naam, "weg" + (q.zeker ? "" : " mis")));
     for (const x of ds) if (x.soort === "inpakken" || x.soort === "uitrusten") banden.push(balk(x.d, x.d, hoofdletter(x.soort), "rust" + (x.zeker ? "" : " mis"), teken2(x.soort)));
     for (const x of ds) if (werk.has(x.d)) banden.push(balk(x.d, ds[Math.max(4, weekdag(x.d))].d, "Werk begint", "werk"));
-    rijtje.style.gridTemplateRows = `34px repeat(${regels.length},26px) minmax(var(--onderin),auto)`;
+    rijtje.style.gridTemplateRows = `26px ${regels.map(() => "18px").join(" ")} minmax(0,auto)`;
     ds.forEach((x, i) => {
       const [, mm, dd] = los3(x.d), feest = x.feest || x.per.find(q => q.van === q.tot)?.naam, items = [...x.uitjes.map(u => [u.status === "groen" ? "uitje" : "idee", u.naam]), ...x.eigen.map(e => ["eigen", (e.tijd ? e.tijd + " " : "") + e.wat])];
       const lees = [dagNaam(x.d), x.d === nu && "vandaag", hoort(x.d)?.naam, x.feest, ...x.per.map(q => q.naam), x.soort && {weg: "weg", inpakken: "inpakken", uitrusten: "uitrusten"}[x.soort] + (x.zeker ? "" : ", voorstel"), ...items.map(t => (t[0] === "idee" ? "idee: " : "") + t[1]), werk.has(x.d) && "werk begint"].filter(Boolean).join(", ");
@@ -508,6 +539,8 @@ const kalender = () => {
     });
     rijtje.append(...banden); return rijtje;
   };
+  // Staat er één besloten uitje in de vakantie, dan is dat samen één regel die het uitje opent.
+  const hoortBij = v => v.soort === "vakantie" && v.kort ? los.find(u => u.status === "groen" && u.naam === v.kort && u.van >= v.van && u.van <= v.tot) : null;
   const inMaand = (m, a, b) => a <= laatsteDag(m) && b >= m + "-01";
   let lijn;
   const zetMaand = (m, dag) => {
@@ -517,18 +550,18 @@ const kalender = () => {
     const vs = vakanties.filter(v => inMaand(m, v.van, v.tot)), us = los.filter(u => u.status === "groen" && inMaand(m, u.van, u.tot || u.van)).sort(op), per = [];
     for (const q of periodes().filter(q => inMaand(m, q.van, q.tot))) { const er = per.find(x => x.naam === q.naam); if (er) er.tot = q.tot; else per.push({...q}); }
     onder.replaceChildren(...[(vs.length > 0 || us.length > 0 || per.length > 0) && maak("h2", {class: "tussen"}, "In " + maandNaam(m).split(" ")[0]),
-      maak("ul", {class: "plannen"}, ...[...vs, ...us].map(p => rij(p))), per.length > 0 && maak("ul", {class: "periodes"}, ...per.map(q => {
+      maak("ul", {class: "plannen"}, ...[...vs, ...us.filter(u => !vs.some(v => hoortBij(v)?.id === u.id))].map(p => rij(p, hoortBij(p) && {klik: () => ga("plan", hoortBij(p).id)}))), per.length > 0 && maak("ul", {class: "periodes"}, ...per.map(q => {
         const [vrijN, totN] = q.avond ? samenVrij(q.van, q.tot) : [0, 0];
         return maak("li", {}, maak("i", {class: "vlag " + q.kleur + (q.los ? " los" : ""), "aria-hidden": "true"}), maak("div", {}, maak("b", {}, q.naam), maak("span", {}, wanneer(q)), q.zin && maak("span", {}, q.zin), totN > 0 && maak("span", {}, vrijN === totN ? `Alle ${totN} weekendavonden zijn nog vrij.` : `Nog ${vrijN} van de ${totN} weekendavonden vrij.`)));
       }))].filter(Boolean));
     lijn?.maand(m);
     const d = dag || (knoppen[gekozenDag] && maandVan(gekozenDag) === m ? gekozenDag : maandVan(nu) === m ? nu : "");
-    if (d) toonDag(d); else gekozenDag = "";
+    if (d) toonDag(d); else { gekozenDag = ""; paneel.hidden = true; }
   };
   lijn = tijdlijn(maandVan(nu), vakanties, periodes(), {wanneer, woord, vandaag, naarMaand: (m, v) => zetMaand(m, v ? (v.van < nu ? nu : v.van) : "")});
   const pijl = (n, naam, pad) => { const k = maak("button", {class: "pijl", "aria-label": naam, klik: () => zetMaand(maandPlus(maand, n))}), t = document.createElement("template"); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pad}" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg>`; k.append(t.content.firstChild); return k; };
   toon("kalender", maak("section", {class: "jaar", "aria-label": "Het hele jaar"}, lijn.el),
-    maak("div", {class: "maandkop"}, pijl(-1, "Vorige maand", "M15 5l-7 7 7 7"), titel, pijl(1, "Volgende maand", "M9 5l7 7-7 7")), vak, onder);
+    maak("div", {class: "maandvak"}, maak("div", {}, maak("div", {class: "maandkop"}, pijl(-1, "Vorige maand", "M15 5l-7 7 7 7"), titel, pijl(1, "Volgende maand", "M9 5l7 7-7 7")), vak), maak("div", {}, paneel, onder)));
   zetMaand(maand);
 };
 let dagVoor = null;
@@ -557,7 +590,7 @@ const dagzin = uren => {
   const zin = !nat.length ? (uren.some(x => x.kans >= 30) ? `Meestal droog, kleine kans op ${wat}` : "De hele dag waarschijnlijk droog")
     : nat.length >= uren.length * .8 ? `Bijna de hele dag ${wat}` : !heel ? `Af en toe ${wat} tussen ${klok(van)} en ${klok(tot)}`
     : tot === eind ? `Eerst droog, vanaf ongeveer ${klok(van)} ${wat}` : van === begin ? `Tot ongeveer ${klok(tot)} ${wat}, daarna droog` : `Kans op ${wat} tussen ${klok(van)} en ${klok(tot)}`;
-  return `${zin}. ${laag === hoog ? laag : laag + " tot " + hoog} °C.`;
+  return `${zin}. ${laag === hoog ? laag : laag + "\u00a0tot\u00a0" + hoog} °C.`;
 };
 const vulDag = (vak, regels, plekken, w) => {
   const stappen = regels.filter(r => r.dataset.d === vak.dataset.dagweer), uren = [];
@@ -570,7 +603,7 @@ const vulDag = (vak, regels, plekken, w) => {
   if (!delen.length) return vak.replaceChildren(maak("p", {}, "Voor deze dag is er nog geen weer."));
   vak.replaceChildren(maak("p", {}, dagzin(uren)), maak("ul", {}, ...delen.map(([naam, x]) => {
     const kans = Math.max(...x.map(q => q.kans)), sneeuw = x.some(q => q.sneeuw), soort = kans >= 30 ? (sneeuw ? "sneeuw" : "regen") : Math.max(...x.map(q => q.code)) <= 1 ? "zon" : "wolk";
-    return maak("li", {}, maak("span", {}, naam), lucht(soort), maak("b", {}, Math.round(x.reduce((a, q) => a + q.graden, 0) / x.length) + "°"), maak("span", {}, `${kans}% ${sneeuw ? "sneeuw" : "regen"}`));
+    return maak("li", {}, lucht(soort), `${naam} ${Math.round(x.reduce((a, q) => a + q.graden, 0) / x.length)}°` + (kans >= 30 ? `, ${kans}% ${sneeuw ? "sneeuw" : "regen"}` : ""));
   })));
 };
 const vulWeer = async p => {
@@ -599,7 +632,7 @@ const vulWeer = async p => {
   }
   document.getElementById("weerbron")?.replaceChildren(maak("a", {href: "https://open-meteo.com/", target: "_blank", rel: "noopener noreferrer"}, "Weergegevens: Open-Meteo"));
   if (nat) document.getElementById("inpakken")?.bijRegen(natte.size === 1 ? DAG[new Date(...los3([...natte][0]).map((x, i) => i === 1 ? x - 1 : x)).getDay()] + " regen" : "regen");
-  const plan2 = document.getElementById("regenplan"); if (plan2 && natBuiten) { plan2.open = true; plan2.classList.add("nodig"); document.getElementById("dagkop").before(plan2); }
+  const plan2 = document.getElementById("regenplan"); if (plan2 && natBuiten) { plan2.open = true; plan2.classList.add("nodig"); document.getElementById("weerkop").after(plan2); }
 };
 
 // ---- inpakken: vaste tassen, dicht tot je erop tikt. Vinkjes staan meteen goed en gaan op de achtergrond naar de opslag, zodat jullie dezelfde lijst zien. ----
@@ -666,9 +699,9 @@ const plan = (id, hier = false) => {
   const p = data.plannen.find(x => x.id === id);
   if (!p) return ga("begin", "", true);
   const kop = [!hier && maak("div", {class: "boven"}, naarBegin()),
-    maak("div", {class: "kop"}, !hier && stoplicht(p.status), maak("div", {}, maak("h2", {}, p.naam), maak("p", {class: "plek"}, [wanneer(p) + (p.van ? " " + (p.tot || p.van).slice(0, 4) : ""), hier && hoeLang(p)].filter(Boolean).join(", ")), !hier && maak("p", {class: "woord " + p.status}, woord(p))))];
+    maak("div", {class: "kop"}, maak("div", {}, maak(hier ? "h2" : "h1", {}, p.naam), maak("p", {class: "plek"}, [wanneer(p) + (p.van && !hier ? " " + (p.tot || p.van).slice(0, 4) : ""), p.van && !voorbij(p) && hoeLang(p)].filter(Boolean).join(", "))), !hier && maak("p", {class: "woord " + p.status}, woord(p)))];
   if (!hier && beeldVan(p)) kop.splice(1, 0, grootBeeld(p));
-  const tekst = maak("div", {}, p.van && !voorbij(p) && maak("p", {class: "zin"}, [hoofdletter(hoeLang(p)), p.bij].filter(Boolean).join(". ") + "."), p.tekst && maak("p", {class: "zin"}, p.tekst));
+  const tekst = maak("div", {}, p.bij && maak("p", {class: "zin"}, p.bij + "."), p.tekst && maak("p", {class: "zin"}, p.tekst));
   const wens = p.wens && maak("p", {class: "zin"}, `Jullie wens: ${p.wens}`);
   const fout = maak("div", {role: "alert"});
   const ook = p.soort === "vakantie" && p.van ? [maak("p", {class: "zin"}, hoofdletter(telling(p))), maak("button", {class: "stil", klik: () => { maand = maandVan(p.van < vandaag() ? vandaag() : p.van); gekozenDag = p.van < vandaag() ? vandaag() : p.van; ga("kalender"); }}, "In de kalender bekijken")] : [];
@@ -695,23 +728,23 @@ const plan = (id, hier = false) => {
     // Per dag een eigen lijst. Een dag die geweest is, klapt dicht.
     const groepen = []; let nr = -1;
     p.stappen.forEach((x, i) => {
-      if (x.dag || !groepen.length) { nr++; groepen.push({d: p.van && p.tot > p.van ? plus(p.van, nr) : "", naam: x.dag, ol: maak("ol", {class: "dag"}, x.dag && maak("li", {class: "dagkop"}, x.dag, dagweer(i, nr)))}); }
+      if (x.dag || !groepen.length) { nr++; groepen.push({d: p.van && p.tot > p.van ? plus(p.van, nr) : "", naam: x.dag, ol: maak("ol", {class: "dag"}), weer: x.dag && dagweer(i, nr)}); }
       if (x.dag) stapweer(x, i); else groepen[groepen.length - 1].ol.append(stap(p, x, stapweer(x, i)));
     });
-    const dagplan = maak("div", {}, maak("h3", {id: "dagkop", class: "alleenlezen"}, "Zo ziet de dag eruit"), maak("p", {id: "weerkop", class: "weerkop"}), !p.stappen[0].dag && dagweer(-1, 0),
-      ...groepen.map(q => q.d && q.d < vandaag() && !voorbij(p) ? maak("details", {}, maak("summary", {}, q.naam + ", geweest"), q.ol) : q.ol),
-      p.regen && maak("details", {id: "regenplan"}, maak("summary", {}, "Plan als het regent"), maak("p", {class: "ruim"}, p.regen)));
+    // Elke dag heeft een eigen knop, zodat er één dag tegelijk op het scherm past.
+    const dagdelen = groepen.map((q, i) => ["dag" + i, groepen.length > 1 ? hoofdletter((q.naam || "").replace(/^(\S\S)\S*( \d+).*$/, "$1$2")) : "Dagplan", maak("div", {"data-dagdeel": "dag" + i}, q.naam && maak("h3", {class: "alleenlezen"}, q.naam), q.weer || (!p.stappen[0].dag && dagweer(-1, 0)), q.ol)]);
+    const regen = p.regen && maak("details", {id: "regenplan"}, maak("summary", {}, "Plan als het regent"), maak("p", {}, p.regen));
     const teRegelen = (p.vooraf || []).filter(([, u]) => u || !hier), vooraf = teRegelen.length ? [maak("h3", {}, "Vooraf regelen"), maak("ul", {class: "punten"}, ...teRegelen.map(([t, u]) => maak("li", {}, link(t, u))))] : [];
-    const mee = p.mee && meenemen(p), vakken = {dagplan, meenemen: maak("div", {}, ...vooraf, mee)}, knopjes = maak("div", {class: "keuzebalk", role: "group", "aria-label": "Dagplan of voorbereiden"});
-    const wissel = naam => { deel[id + vandaag()] = naam; for (const n in vakken) vakken[n].hidden = n !== naam; for (const k of knopjes.children) k.setAttribute("aria-pressed", String(k.dataset.deel === naam)); };
-    knopjes.append(...[["dagplan", "Dagplan"], ["meenemen", "Meenemen"]].map(([n, t]) => maak("button", {"data-deel": n, klik: () => wissel(n)}, t)));
+    const mee = p.mee && meenemen(p), vakken = {...Object.fromEntries(dagdelen.map(q => [q[0], q[2]])), meenemen: maak("div", {}, ...vooraf, mee)}, knopjes = maak("div", {class: "keuzebalk", role: "group", "aria-label": "Dagplan of meenemen"});
+    const wissel = naam => { deel[id + vandaag()] = naam; for (const n in vakken) vakken[n].hidden = n !== naam; if (regen) regen.hidden = naam === "meenemen"; for (const k of knopjes.children) k.setAttribute("aria-pressed", String(k.dataset.deel === naam)); };
+    knopjes.append(...[...dagdelen, ["meenemen", "Meenemen"]].map(([n, t]) => maak("button", {"data-deel": n, klik: () => wissel(n)}, t)));
     toon(hier ? "nu" : "plan", hier && stapKaart(p, naam => wissel(naam)), ...kop, !hier && tekst, !hier && wens,
       !hier && p.feiten && maak("dl", {class: "feiten"}, ...p.feiten.flatMap(([k, v]) => [maak("dt", {}, k), maak("dd", {}, v)])),
-      knopjes, vakken.dagplan, vakken.meenemen,
+      knopjes, maak("p", {id: "weerkop", class: "weerkop"}), ...dagdelen.map(q => q[2]), regen, vakken.meenemen,
       p.status === "groen" ? !p.vastgelegd && !hier && maak("div", {class: "balk"}, fout, nee)
         : [maak("label", {for: "dag"}, "Welke dag?"), dag, maak("div", {class: "balk"}, fout, beslis, maak("button", {class: "stil midden", klik: () => ga("wens", id)}, "Liever iets anders"))],
       maak("p", {id: "weerbron", class: "weerkop bron"}), hier && wieLijn());
-    wissel(deel[id + vandaag()] || "dagplan");
+    const straks = groepen.findIndex(q => q.d === vandaag()); wissel(deel[id + vandaag()] || "dag" + Math.max(0, straks));
     return vulWeer(p);
   }
   if (teKiezen(p)) {
@@ -739,7 +772,7 @@ const wens = id => {
     stuur(knop, fout, {actie: "wens", plan: id || "", tekst: vak.value.trim(), datum: p ? "" : dag.value}, hier => { schrijf(ks, null); if (hier) id ? ga("plan", id, true) : ga("begin", "", true); });
   });
   toon("wens", maak("div", {class: "boven"}, maak("button", {class: "stil", klik: () => id ? ga("plan", id) : ga("begin")}, "Terug")),
-    maak("h2", {class: "titel"}, "Waar heb je zin in?"),
+    maak("h1", {class: "titel"}, "Waar heb je zin in?"),
     maak("label", {for: "op"}, p ? `Voor ${p.naam}. Eén zin is genoeg.` : "Eén zin is genoeg, zoals: museum en daarna iets eten."), vak,
     !p && maak("label", {for: "dag"}, "Welke dag? Hoeft niet."), !p && dag,
     maak("div", {class: "balk"}, fout, knop));
@@ -753,15 +786,15 @@ const teken = () => {
   if (v === "plan") return plan(id);
   if (v === "wens") return wens(id);
   if (v === "nieuw") return wens("");
-  ({nu: nuScherm, kalender, ideeen}[v] || nuScherm)(); scrollTo(0, history.state?.y || 0);
+  ({nu: nuScherm, kalender, ideeen}[v] || nuScherm)(); app.scrollTop = history.state?.y || 0;
 };
 const ga = (v, id = "", vervang = false) => {
   if (v === "begin") v = tab;
-  if (!vervang) history.replaceState({...history.state, y: scrollY}, "");
+  if (!vervang) history.replaceState({...history.state, y: app.scrollTop}, "");
   history[vervang ? "replaceState" : "pushState"]({v, id, van: tab}, ""); teken();
 };
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-addEventListener("popstate", () => { if (data && (ik() || !data.mensen)) teken(); });
+addEventListener("popstate", () => { if (kijker) return sluitFoto(); if (data && (ik() || !data.mensen)) teken(); });
 
 // ---- wie ben je ----
 const wieLijn = () => ik() ? maak("p", {class: "wie"}, `Je bent ${ik().naam || "nog zonder naam"}. `, maak("button", {class: "stil", klik: wieBenJe}, "Wisselen")) : null;
@@ -797,7 +830,7 @@ const klaarVoorGebruik = () => {
   teken();
 };
 // Niet verversen terwijl iemand al ergens mee bezig is.
-const vrij = () => ["nu", "kalender", "ideeen", "plan", "klaar"].includes(scherm) && !document.getElementById("wat")?.value && !document.getElementById("mee")?.open && !document.querySelector("#inpakken form, .stap[open], .dagpaneel details[open]");
+const vrij = () => !kijker && ["nu", "kalender", "ideeen", "plan", "klaar"].includes(scherm) && !document.getElementById("wat")?.value && !document.getElementById("mee")?.open && !document.querySelector("#inpakken form, .stap[open], .dagpaneel details[open]");
 const balkje = document.createElement("div"); balkje.setAttribute("role", "status"); app.before(balkje);
 let gehaald = 0;
 const ververs = async () => {
@@ -808,7 +841,7 @@ const ververs = async () => {
     if (!r.goed) throw new Error("laden");
     neem(r); gehaald = Date.now(); balkje.replaceChildren();
     if (eersteKeer || (scherm === "wie" && !document.getElementById("naam"))) klaarVoorGebruik();
-    else if (toen === stand && vrij()) { const y = scrollY; teken(); scrollTo(0, y); }
+    else if (toen === stand && vrij()) { const y = app.scrollTop; teken(); app.scrollTop = y; }
   } catch {
     if (data) balkje.replaceChildren(maak("p", {class: "offline"}, "Geen verbinding. Je ziet de laatst bewaarde versie."));
     else melding("Laden lukt nu niet", "Kijk of je internet hebt.", ["Opnieuw proberen", () => { app.replaceChildren(maak("p", {class: "laden"}, "Even laden")); ververs(); }]);
@@ -820,8 +853,8 @@ const laad = () => {
   if (oud?.plannen) { data = oud; klaarVoorGebruik(); }
   ververs();
   addEventListener("online", ververs);
-  // Een app op het beginscherm blijft vaak open staan: bij terugkomen na 5 minuten opnieuw ophalen.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - gehaald > 3e5) ververs(); });
+  // Een app op het beginscherm blijft vaak open staan: bij terugkomen na 1 minuut opnieuw ophalen.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - gehaald > 6e4) ververs(); });
 };
 if ("serviceWorker" in navigator && !window.VOORBEELD) navigator.serviceWorker.register("sw.js").catch(() => {});
 laad();
