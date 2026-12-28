@@ -370,6 +370,104 @@ const dagenkaart = p => {
 };
 let dagVoor = null;
 
+// ---- weer: per stap, alleen als de dag dichtbij genoeg is. Er gaan alleen afgeronde coördinaten en datums naar de weerdienst. ----
+const WEERDAGEN = 6;
+const LUCHT = {zon: '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', wolk: '<path d="M7 18a4 4 0 0 1 0-8a5.500 5.500 0 0 1 10.500 1a3.500 3.500 0 0 1 0 7z"/>', regen: '<path d="M7 14a4 4 0 0 1 0-8a5.500 5.500 0 0 1 10.500 1a3.500 3.500 0 0 1 0 7zM8 17l-1 4M12.500 17l-1 4M17 17l-1 4"/>', sneeuw: '<path d="M7 14a4 4 0 0 1 0-8a5.500 5.500 0 0 1 10.500 1a3.500 3.500 0 0 1 0 7zM8 18v.1M12 20v.1M16 18v.1"/>'};
+const lucht = soort => { const t = document.createElement("template"); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${LUCHT[soort]}</svg>`; return t.content.firstChild; };
+const weerOphalen = async (plekken, van, tot) => {
+  const sl = "kiezen-weer-" + van + tot + plekken.join(";"), oud = lees(sl);
+  if (oud && Date.now() - oud.t < 36e5) return oud.w;
+  const u = new URL("https://api.open-meteo.com/v1/forecast");
+  for (const [k, v] of Object.entries({latitude: plekken.map(x => x[0]).join(), longitude: plekken.map(x => x[1]).join(), hourly: "temperature_2m,precipitation_probability,weather_code", timezone: "Europe/Amsterdam", start_date: van, end_date: tot})) u.searchParams.set(k, v);
+  const stop = new AbortController(), klok = setTimeout(() => stop.abort(), 10000);
+  try {
+    const a = await fetch(u, {credentials: "omit", referrerPolicy: "no-referrer", signal: stop.signal});
+    if (!a.ok) throw new Error("weer");
+    const w = [].concat(await a.json()).map(x => x.hourly); schrijf(sl, {t: Date.now(), w}); return w;
+  } finally { clearTimeout(klok); }
+};
+const vulWeer = async p => {
+  const mijn = stand, regels = [...document.querySelectorAll("[data-weer]")], van = p.van < vandaag() ? vandaag() : p.van, tot = p.tot || p.van;
+  if (!regels.length || !p.van || voorbij(p)) return;
+  const kop = document.getElementById("weerkop");
+  if (dagen(tot) > WEERDAGEN) { if (kop) kop.textContent = "Het weer zie je hier vanaf een week van tevoren."; return; }
+  const plekken = [...new Set(regels.map(r => r.dataset.weer))];
+  let w; try { w = await weerOphalen(plekken.map(x => x.split(",").map(Number)), van, tot); } catch { if (mijn === stand && kop) kop.textContent = "Het weer laden lukt nu niet."; return; }
+  if (mijn !== stand) return;
+  let nat = false, natBuiten = false;
+  for (const r of regels) {
+    const u = w[plekken.indexOf(r.dataset.weer)], uren = [];
+    u?.time.forEach((t, i) => { if (t.slice(0, 10) === r.dataset.d && Number(t.slice(11, 13)) >= Number(r.dataset.van) && Number(t.slice(11, 13)) < Number(r.dataset.tot)) uren.push(i); });
+    const kans = Math.max(...uren.map(i => u.precipitation_probability[i] ?? -1)), graden = uren.map(i => u.temperature_2m[i]).filter(x => x != null), c = Math.max(...uren.map(i => u.weather_code[i] ?? 0));
+    if (!uren.length || kans < 0 || !graden.length) continue;
+    const sneeuw = kans >= 30 && uren.some(i => [71, 73, 75, 77, 85, 86].includes(u.weather_code[i])), soort = sneeuw ? "sneeuw" : kans >= 30 ? "regen" : c <= 1 ? "zon" : "wolk";
+    if (kans >= 60) { nat = true; if (r.dataset.buiten) natBuiten = true; }
+    r.replaceChildren(lucht(soort), maak("span", {}, `${Math.round(graden.reduce((a, b) => a + b) / graden.length)} °C, ` + (kans < 30 ? "waarschijnlijk droog" : `${kans}% kans op ${sneeuw ? "sneeuw" : "regen"}`)));
+  }
+  if (kop) kop.replaceChildren(maak("a", {href: "https://open-meteo.com/", target: "_blank", rel: "noopener noreferrer"}, "Weer van Open-Meteo"));
+  if (nat) document.getElementById("inpakken")?.bijRegen();
+  const plan2 = document.getElementById("regenplan"); if (plan2 && natBuiten) { plan2.open = true; plan2.classList.add("nodig"); document.getElementById("dagkop").before(plan2); }
+};
+
+// ---- inpakken: vaste tassen, dicht tot je erop tikt. Vinkjes staan meteen goed en gaan op de achtergrond naar de opslag, zodat jullie dezelfde lijst zien. ----
+let rijtjeMee = Promise.resolve(), meeOpen = "";
+const meenemen = p => {
+  const vak = maak("details", {class: "mee", id: "mee"}), kop = maak("summary", {}), fout = maak("div", {role: "alert"}), regen = p.mee.regen || [];
+  let nat = false;
+  const tassen = p.mee.tassen.map(id => (data.tassen || []).find(t => t.id === id)).filter(Boolean), dag = {id: "dag", items: p.mee.dag};
+  // regenspullen komen er vanzelf bij als er regen verwacht wordt
+  const inhoud = t => t === dag && nat ? [...regen, ...t.items.filter(x => !regen.includes(x))] : t.items, reden = (t, x) => t !== dag ? "" : nat && regen.includes(x) ? "regen verwacht" : p.mee.waarom?.[x], sleutel = (t, x) => t.id + ":" + x, erin = (t, x) => (p.ingepakt || []).includes(sleutel(t, x));
+  const pas = (doe, t, x) => {
+    if (doe === "erbij") { if (!t.items.includes(x)) t.items.push(x); return; }
+    p.ingepakt = (p.ingepakt || []).filter(y => y !== sleutel(t, x));
+    if (doe === "aan") p.ingepakt.push(sleutel(t, x));
+    if (doe === "eraf" && t.items.includes(x)) t.items.splice(t.items.indexOf(x), 1);
+  };
+  const telOp = () => {
+    const klaar = tassen.filter(t => t.items.every(x => erin(t, x))).length, n = tassen.length;
+    kop.textContent = klaar === n ? "Tassen inpakken, alles klaar" : `Tassen inpakken, ${klaar} van ${n} klaar`;
+  };
+  const stuurMee = (doe, t, x, opnieuw) => {
+    fout.replaceChildren(); pas(doe, t, x); opnieuw();
+    rijtjeMee = rijtjeMee.then(async () => {
+      try { const a = await vraag({actie: "mee", plan: p.id, tas: t.id, doe, wat: x}); if (!a?.goed) throw new Error("geweigerd"); schrijf("kiezen-inhoud-" + code, data); }
+      catch { pas({aan: "uit", uit: "aan", erbij: "eraf", eraf: "erbij"}[doe], t, x); opnieuw(true); fout.replaceChildren(maak("p", {class: "fout"}, `"${x}" is niet bewaard. Kijk of je internet hebt en probeer het opnieuw.`)); }
+    });
+  };
+  const tasje = t => {
+    const teller = maak("span", {class: "teller"}), lijst = maak("ul"), onder = maak("div"), vakje = t === dag ? maak("div", {class: "tas nu"}, maak("h3", {}, "Deze keer niet vergeten"), lijst, onder) : maak("details", {name: "tas", class: "tas"}, maak("summary", {}, maak("span", {}, t.naam), teller), lijst, onder);
+    let aanpassen = false, weg = "";
+    const tel = () => { const n = t.items.filter(x => erin(t, x)).length; teller.textContent = n === t.items.length ? "Klaar" : `${n} van ${t.items.length}`; teller.classList.toggle("af", n === t.items.length); telOp(); };
+    const teken = () => {
+      lijst.replaceChildren(...inhoud(t).map(x => {
+        const naam = maak("span", {}, x, reden(t, x) && maak("small", {}, reden(t, x)));
+        if (aanpassen) return maak("li", {}, naam, !(t === dag && nat && regen.includes(x)) && maak("button", {class: "stil", "aria-label": x + " weghalen", klik: () => { weg = x; stuurMee("eraf", t, x, teken); onder.querySelector("button")?.focus(); }}, "Weghalen"));
+        const v = maak("input", {type: "checkbox"}); v.checked = erin(t, x); v.addEventListener("change", () => stuurMee(v.checked ? "aan" : "uit", t, x, opnieuw => opnieuw ? teken() : tel()));
+        return maak("li", {}, maak("label", {}, v, naam));
+      }));
+      const wissel = maak("button", {class: "stil", klik: () => { aanpassen = !aanpassen; weg = ""; teken(); onder.querySelector(aanpassen ? "input" : "button").focus(); }}, aanpassen ? "Klaar met aanpassen" : "Lijst aanpassen");
+      if (!aanpassen) onder.replaceChildren(wissel);
+      else {
+        const veld = maak("input", {type: "text", id: "extra-" + t.id, maxlength: "60", autocomplete: "off"});
+        const form = maak("form", {class: "meeform", novalidate: true}, maak("label", {for: "extra-" + t.id}, "Wat moet er nog in?"), maak("div", {}, veld, maak("button", {class: "tweede", type: "submit"}, "Toevoegen")), maak("p", {class: "klein"}, t.id === "dag" ? "Dit geldt alleen voor dit uitje." : "Dit geldt voor elk uitje."));
+        form.addEventListener("submit", e => {
+          e.preventDefault(); const x = veld.value.trim();
+          if (!x) { fout.replaceChildren(maak("p", {class: "fout"}, "Schrijf eerst op wat erbij moet.")); return veld.focus(); }
+          weg = ""; if (!inhoud(t).includes(x)) stuurMee("erbij", t, x, teken); else teken();
+          onder.querySelector("input").focus();
+        });
+        onder.replaceChildren(...[weg && maak("p", {class: "terugzet", role: "status"}, `${weg} is weggehaald. `, maak("button", {class: "stil", klik: () => { const x = weg; weg = ""; stuurMee("erbij", t, x, teken); }}, "Terugzetten")), form, wissel].filter(Boolean));
+      }
+      tel();
+    };
+    teken(); vakje.teken = teken; return vakje;
+  };
+  vak.open = meeOpen === p.id; vak.addEventListener("toggle", e => { if (e.target === vak) meeOpen = vak.open ? p.id : ""; });
+  const boven = tasje(dag); vak.append(kop, maak("div", {}, ...tassen.map(tasje))); telOp();
+  const geheel = maak("section", {id: "inpakken"}, boven, vak, fout); geheel.bijRegen = () => { nat = true; boven.teken(); };
+  return geheel;
+};
+
 const plan = id => {
   const p = data.plannen.find(x => x.id === id);
   if (!p) return ga("begin", "", true);
@@ -381,6 +479,13 @@ const plan = id => {
   const fout = maak("div", {role: "alert"});
   const ook = p.soort === "vakantie" && p.van ? dagenkaart(p) : null;
   if (p.stappen?.length) {
+    let dn = -1; const uur = t => Number(t.slice(0, 2)) + (Number(t.slice(3)) >= 45 ? 1 : 0);
+    const stapweer = (x, i) => {
+      if (x.dag) { dn++; return null; }
+      if (!x.plek || !p.van) return null;
+      const na = p.stappen[i + 1], a = uur(x.tijd), b = Math.min(24, a + 4, Math.max(a + 1, na?.tijd ? uur(na.tijd) : a + 2));
+      return maak("p", {class: "weer", "data-weer": x.plek.join(), "data-d": plus(p.van, Math.max(0, dn)), "data-van": a, "data-tot": b, "data-buiten": x.buiten ? "1" : null});
+    };
     const beslis = maak("button", {class: "groot"}, "Dit doen we"), dag = maak("input", {type: "date", id: "dag", min: vandaag()});
     dag.value = dagVoor?.id === id ? dagVoor.d : p.van || "";
     beslis.addEventListener("click", () => {
@@ -392,14 +497,15 @@ const plan = id => {
     });
     const nee = maak("button", {class: "stil midden"}, "Toch niet doen");
     nee.addEventListener("click", () => stuur(nee, fout, {actie: "besluit", plan: id, ja: false}, hier => hier && plan(id)));
-    return toon("plan", ...kop, tekst, wens,
+    toon("plan", ...kop, tekst, wens,
       p.feiten && maak("dl", {class: "feiten"}, ...p.feiten.flatMap(([k, v]) => [maak("dt", {}, k), maak("dd", {}, v)])),
       p.vooraf?.length && maak("h3", {}, "Vooraf regelen"), p.vooraf?.length && maak("ul", {class: "punten"}, ...p.vooraf.map(([t, u]) => maak("li", {}, link(t, u)))),
-      maak("h3", {}, "Zo ziet de dag eruit"),
-      maak("ol", {class: "dag"}, ...p.stappen.map(x => x.dag ? maak("li", {class: "dagkop"}, x.dag) : maak("li", {}, maak("span", {class: "tijd"}, x.tijd), maak("div", {}, maak("b", {}, x.wat), x.uitleg && maak("p", {}, x.uitleg), x.parkeer && parkeer(x.parkeer), x.route && maak("p", {}, link("Route openen", x.route)), x.link && maak("p", {}, link(x.linktekst || "Meer weten", x.link)))))),
-      p.regen && maak("h3", {}, "Als het regent"), p.regen && maak("p", {class: "ruim"}, p.regen),
+      p.mee && meenemen(p), maak("h3", {id: "dagkop"}, "Zo ziet de dag eruit"), maak("p", {id: "weerkop", class: "weerkop"}),
+      maak("ol", {class: "dag"}, ...p.stappen.map((x, i) => { const w = stapweer(x, i); return x.dag ? maak("li", {class: "dagkop"}, x.dag) : maak("li", {}, maak("span", {class: "tijd"}, x.tijd), maak("div", {}, maak("b", {}, x.wat), w, x.uitleg && maak("p", {}, x.uitleg), x.parkeer && parkeer(x.parkeer), x.route && maak("p", {}, link("Route openen", x.route)), x.link && maak("p", {}, link(x.linktekst || "Meer weten", x.link)))); })),
+      p.regen && maak("details", {id: "regenplan"}, maak("summary", {}, "Plan als het regent"), maak("p", {class: "ruim"}, p.regen)),
       p.status === "groen" ? !p.vastgelegd && maak("div", {class: "balk"}, fout, nee)
         : [maak("label", {for: "dag"}, "Welke dag?"), dag, maak("div", {class: "balk"}, fout, beslis, maak("button", {class: "stil midden", klik: () => ga("wens", id)}, "Liever iets anders"))]);
+    return vulWeer(p);
   }
   if (teKiezen(p)) {
     const r = data.rondes[p.keuze], samen = (r.samen || []).map(i => r.opties.find(o => o.id === i)?.naam).filter(Boolean);
@@ -465,7 +571,7 @@ const laad = async () => {
     const eersteKeer = !data; neem(r);
     // Niet verversen terwijl iemand al ergens mee bezig is.
     if (eersteKeer) klaarVoorGebruik();
-    else if (toen === stand && ["begin", "plan", "klaar"].includes(scherm) && !document.getElementById("wat")?.value) { const y = scrollY; teken(); scrollTo(0, y); }
+    else if (toen === stand && ["begin", "plan", "klaar"].includes(scherm) && !document.getElementById("wat")?.value && !document.getElementById("mee")?.open && !document.querySelector("#inpakken form")) { const y = scrollY; teken(); scrollTo(0, y); }
   } catch {
     if (!data) melding("Laden lukt nu niet", "Kijk of je internet hebt.", ["Opnieuw proberen", () => { app.replaceChildren(maak("p", {class: "laden"}, "Even laden")); laad(); }]);
   }
