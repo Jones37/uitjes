@@ -1,0 +1,140 @@
+@font-face{font-family:Bricolage;src:url(letter.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:Bricolage;src:url(letter-ext.woff2) format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1EFF}
+:root{color-scheme:light;--lucht:#d8ecf0;--papier:#fff;--inkt:#1d2b4f;--zacht:#4c5a7c;--koraal:#b32f16;--lijn:#b3ced6;--geel:#ffd35c;--opgeel:#1d2b4f;--rood:#b3261e;--oranje:#8a4b00;--groen:#1c6a3a;--vlak:#fff;--opknop:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--lucht:#142033;--papier:#223350;--inkt:#eef4f7;--zacht:#b4c4d3;--koraal:#ff8f78;--lijn:#3a4d6d;--rood:#ff9d94;--oranje:#ffbd66;--groen:#7fd6a0;--opknop:#142033}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--lucht);color:var(--inkt);font:400 18px/1.5 Bricolage,"Trebuchet MS",sans-serif}
+#app{max-width:520px;min-height:100dvh;margin:auto;padding:14px 18px 0;display:flex;flex-direction:column}
+h1,h2,p,dl,dd,ul{margin:0;text-wrap:pretty}
+h1,h2{font-weight:750;letter-spacing:-.02em;line-height:1.06}h1{font-size:42px}h2{font-size:36px}
+h1:focus,h2:focus{outline:0}
+svg{display:block;width:100%;height:auto}
+button,.knop{font:650 18px/1.2 Bricolage,"Trebuchet MS",sans-serif;color:var(--inkt);cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--koraal);outline-offset:3px}
+.boven{display:flex;justify-content:space-between;align-items:center;min-height:44px;color:var(--zacht);font-size:16px}
+.stil{border:0;background:none;min-height:44px;padding:0;font-size:16px;font-weight:600;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+/* ansichtkaart */
+.kaart{position:relative;background:var(--papier);padding:10px;border-radius:4px;box-shadow:0 1px 0 #1d2b4f22,0 14px 28px -16px #1d2b4f88}
+.kaart>svg{border-radius:2px}
+.stempel{--koraal:#b32f16;--inkt:#1d2b4f;position:absolute;right:14px;bottom:14px;width:124px;height:124px;border:4px solid var(--koraal);border-radius:50%;display:grid;place-items:center;color:var(--koraal);background:#fffffff0;font-weight:800;font-size:19px;transform:rotate(-14deg);animation:stempel .26s cubic-bezier(.2,.9,.3,1)}
+.stempel::before{content:"";position:absolute;inset:5px;border:2px solid;border-radius:50%}
+.stempel.ja{font-size:38px}.stempel.nee{font-size:30px;color:var(--inkt);border-color:var(--inkt)}
+@keyframes stempel{from{transform:rotate(-4deg) scale(1.7);opacity:0}}
+.stapel{position:relative;margin:26px 8px 34px}
+.stapel .kaart:nth-child(1){position:absolute;inset:0;transform:rotate(-6deg)}
+.stapel .kaart:nth-child(2){position:absolute;inset:0;transform:rotate(4deg)}
+.stapel .kaart:nth-child(3){transform:rotate(-1deg)}
+.titel{margin-top:20px}.plek{color:var(--zacht)}
+.zin{margin-top:10px}
+.advies{color:var(--opgeel);margin-top:12px;background:var(--geel);padding:10px 14px;border-radius:4px}
+.feiten{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin-top:16px}
+.feiten dt{color:var(--zacht)}.feiten dd{font-weight:650}
+details{margin:14px 0 20px;border-top:1px solid var(--lijn)}
+summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:10px;height:10px;margin:0 6px 4px auto;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
+details[open] summary::after{transform:rotate(225deg);margin-bottom:-6px}
+.meer dt{font-weight:650;margin-top:10px}.meer dd{color:var(--zacht)}
+.meer+ul{list-style:none;padding:12px 0 0}.meer+ul a{display:flex;align-items:center;min-height:44px;color:var(--koraal);text-underline-offset:4px}
+/* vaste balk */
+.balk{position:sticky;bottom:0;margin:auto -18px 0;padding:14px 18px calc(14px + env(safe-area-inset-bottom));background:var(--lucht);border-top:1px solid var(--lijn)}
+.drie{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:10px}
+.drie button{min-height:60px;padding:0;border:2px solid var(--inkt);border-radius:30px;background:var(--papier)}
+.drie button[aria-pressed=true],.drie button:active{background:var(--inkt);color:var(--opknop)}
+.groot{width:100%;min-height:60px;border:0;border-radius:30px;background:var(--inkt);color:var(--opknop)}
+.groot:disabled{opacity:.65;cursor:default}
+.midden{display:block;margin:6px auto 0}
+.fout{margin-bottom:12px;padding:10px 14px;background:var(--papier);border:2px solid var(--koraal);border-radius:4px}
+.ruim{margin-bottom:24px}
+label{display:block;margin-top:8px;color:var(--zacht)}
+textarea{display:block;width:100%;min-height:120px;margin-top:14px;padding:14px;font:400 18px/1.45 Bricolage,"Trebuchet MS",sans-serif;color:var(--inkt);background:var(--papier);border:2px solid var(--zacht);border-radius:4px;resize:vertical}
+.rijen{list-style:none;padding:0;margin:16px 0 24px}
+.rijen button{width:100%;min-height:58px;padding:0 4px;display:flex;align-items:center;gap:14px;border:0;border-bottom:1px solid var(--lijn);background:none;text-align:left}
+.rijen svg{width:62px;flex:none;border-radius:2px}
+.rijen span:last-child{margin-left:auto;font-weight:400;color:var(--zacht)}
+.rijen .kies{min-height:84px;font-size:20px}.rijen .kies svg{width:92px}.rijen .kies span{margin:0;font-weight:650;color:var(--inkt)}
+.vink{width:104px;margin:34px 0 18px}.vink path{fill:none;stroke:var(--koraal);stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;animation:trek .5s .05s ease-out both}
+.vink path+path{animation-delay:.4s;animation-duration:.25s}
+@keyframes trek{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+/* overzicht */
+#app.s-begin{max-width:1120px;padding-bottom:48px}
+.hoofd{display:flex;gap:16px 32px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:20px 0 24px}
+.hoofd h1{font-size:clamp(36px,5vw,56px)}
+.hoofd .actie{flex:0 0 auto}.hoofd .groot{padding:0 32px;width:auto}
+.straks{border:0;background:none;padding:0;min-height:44px;font-weight:400;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}.straks b{color:var(--groen);font-weight:700}
+.jaar{background:var(--papier);border-radius:6px;padding:16px;box-shadow:0 14px 28px -20px #1d2b4f88}
+.bijschrift{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 24px;flex-wrap:wrap}
+.wat{display:flex;gap:16px 28px;align-items:center;min-height:134px;align-items:flex-start;flex:1 1 320px}.wat>div{min-width:0;flex:1}
+.naam{font-size:clamp(22px,7vw,34px);font-weight:750;letter-spacing:-.02em;line-height:1.1}.woord span{color:var(--zacht);font-weight:400}
+.smal{width:auto;min-height:44px;padding:0 20px;font-size:16px;flex:none}.wat .smal{width:auto;margin:0 0 0 auto;min-height:44px}
+.jaren{display:flex;border:2px solid var(--inkt);border-radius:26px;overflow:hidden}.jaren button{border:0;background:none;min-height:44px;padding:0 18px;font-size:16px;font-variant-numeric:tabular-nums}.jaren button[aria-pressed=true]{background:var(--inkt);color:var(--opknop)}.jaren button:focus-visible{outline-offset:-5px}
+.landschap{margin-top:12px;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;border-radius:6px}
+.landschap>svg{overflow:visible}
+.zon.los{transition:transform 260ms cubic-bezier(.23,1,.32,1)}
+.baan{fill:#fff;opacity:.2;transition:opacity 150ms}.baan.aan{opacity:.5}
+.vlag .doek{fill:#d5352a}.vlag.oranje .doek{fill:#ffab2e}.vlag.groen .doek{fill:#1c7a42}
+.vlag.aan>g .doek{stroke:#fff;stroke-width:2.5}.vlag>g{transition:transform 180ms cubic-bezier(.23,1,.32,1)}
+.staaf{fill:#d5352a}.staaf.oranje{fill:#f09a1a}.staaf.groen{fill:#1c7a42}
+.maand,.naampje,.nutekst{font:500 14px Bricolage,"Trebuchet MS",sans-serif;fill:var(--zacht)}.naampje{font-weight:700;fill:var(--inkt)}.tik{stroke:var(--lijn);stroke-width:1.5}
+.nu{stroke:#1d2b4f;stroke-width:2;stroke-dasharray:3 4}.nutekst{fill:#1d2b4f;font-weight:700}
+.twee{display:grid;grid-template-columns:minmax(0,1fr);gap:16px 48px;margin-top:8px}.twee .tussen{font-size:26px;margin:24px 0 8px}
+.rechts{text-align:right}.rechts>span{display:block}.telaf{color:var(--zacht);font-size:15px}
+.plan{transition:none;border-radius:0}.plan.aan{background:var(--papier);box-shadow:0 0 0 6px var(--papier)}
+.ideeen{list-style:none;margin:0 -18px 20px;padding:6px 18px 12px;display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:18px}
+.ideeen li{flex:0 0 78%;max-width:300px;scroll-snap-align:start}
+.idee{width:100%;border:0;background:none;padding:0;text-align:left;font-weight:400;font-size:16px;line-height:1.35;color:var(--zacht)}.idee .kaart{display:block;padding:8px}.idee b{display:block;margin-top:10px;font-size:19px;line-height:1.2;color:var(--inkt)}
+.s-plan .kaart{margin:4px 0 16px}
+@media(max-width:699px){.hoofd{margin:10px 0 16px}.hoofd .actie{position:fixed;z-index:3;left:0;right:0;bottom:0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:var(--lucht);border-top:1px solid var(--lijn)}.hoofd .groot{width:100%}.hoofd h1{font-size:clamp(25px,8.1vw,40px)}#app.s-begin{padding-bottom:120px}
+.jaar{margin:0 -18px;padding:14px 18px;border-radius:0}.bijschrift{flex-direction:column-reverse;gap:10px}.wat{width:100%;flex:none;min-height:134px;gap:10px}.wat .smal{padding:0 14px}}
+.bij{color:var(--zacht);font-size:16px}
+@media(min-width:700px){.wat{min-height:98px}.wat>div{flex:0 0 430px}.wat .smal{margin:0}.wat .woord,.wat .bij{display:inline}.wat .bij::before{content:". "}}
+@media(min-width:900px){.twee{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.jaar{padding:24px 28px}.ideeen{display:grid;gap:22px;overflow:visible;margin:0 0 24px;padding:0}.ideeen li{max-width:none}.idee{display:grid;grid-template-columns:150px 1fr;column-gap:16px;align-content:center}.idee .kaart{grid-row:1/3;padding:6px}.idee b{align-self:end;margin:0 0 4px}}
+@media(prefers-color-scheme:dark){.landschap>svg g[clip-path]{filter:brightness(.82)}}
+.parkeer{margin:8px 0 4px;padding:8px 12px;background:var(--papier);border-radius:6px}.parkeer details{border:0;margin:0;padding:0}.parkeer summary{display:grid;grid-template-columns:28px minmax(0,1fr) 22px;gap:10px;align-items:center;min-height:44px;font-weight:400;line-height:1.25;cursor:pointer;padding:4px 0}.pbord{width:28px;height:28px;border-radius:4px;background:#1f5fa8;color:#fff;font-weight:750;display:grid;place-items:center}.parkeer summary b{display:block;overflow-wrap:anywhere;hyphens:auto}.pkort{display:block;font-size:16px;color:var(--zacht)}.parkeer p{color:var(--zacht);margin-top:4px}.plinks{display:flex;flex-wrap:wrap;gap:0 20px}
+:root{--weg:#1f6b8a;--rustdag:#ffd35c}
+.onder{min-height:58px}.strook{margin-top:14px}.blokjes{display:flex;gap:2px}.blokjes i{flex:1 1 0;max-width:30px;height:16px;border-radius:2px;background:var(--lijn);opacity:.75}.blokjes .ma:not(:first-child){margin-left:4px}.blokjes .weg{background:var(--weg);opacity:1}.blokjes .inpakken,.blokjes .uitrusten{background:#e9ad12;opacity:1}.blokjes .eigen{background:var(--koraal);opacity:1}.blokjes .mis{opacity:.55}.strook p{font-size:16px;margin-top:6px;color:var(--zacht)}
+/* dag voor dag */
+#app.breed{max-width:900px}.breed .zin,.breed .advies{max-width:60ch}
+.weken{margin-top:14px;background:var(--papier);border-radius:6px;padding:10px 8px 8px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:34px 26px minmax(12px,auto);margin-top:4px}
+.koppen{grid-template-rows:auto;margin:0;text-align:center;font-size:15px;color:var(--zacht)}
+.dagvak{grid-row:1/-1;border:0;border-top:1px solid var(--lijn);background:none;border-radius:0;padding:0;min-height:76px;display:grid;grid-template-rows:34px 26px auto;text-align:center;font-weight:400;position:relative;min-width:0;align-content:start}
+.dagvak:focus-visible{outline-offset:-3px;z-index:2}.cijfer{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;line-height:34px;white-space:nowrap}.cijfer small{font-size:12px;font-weight:500;margin-left:2px}
+.buiten .cijfer{color:var(--zacht);font-weight:400}.buiten{background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--lijn) 45%,transparent) 5px 6px)}.om .cijfer{color:var(--zacht)}
+.nu .cijfer{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+.dagvak[aria-pressed=true]{background:var(--lucht);box-shadow:inset 0 0 0 2px var(--inkt);border-radius:4px}
+.band{grid-row:2;pointer-events:none;z-index:1;height:24px;margin:1px 0;font-size:14px;font-weight:650;line-height:24px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px}
+.band.weg{background:var(--weg);color:#fff}.band.begin{border-top-left-radius:12px;border-bottom-left-radius:12px;margin-left:3px;padding-left:10px}.band.eind{border-top-right-radius:12px;border-bottom-right-radius:12px;margin-right:3px}
+.band.weg.mis{background:var(--papier);color:var(--inkt);box-shadow:inset 0 0 0 2px var(--weg)}
+.band.rust{background:var(--rustdag);color:#1d2b4f;border-radius:12px;margin:1px 3px;display:flex;align-items:center;justify-content:center;gap:5px}.band.rust svg{width:17px;height:17px;flex:none}.band.rust.mis{background:none;color:var(--inkt);box-shadow:inset 0 0 0 2px #c99100}
+.inhoud{grid-row:3;display:flex;flex-wrap:wrap;gap:3px;justify-content:center;padding:3px 2px 6px;min-width:0}.item{width:10px;height:10px;border-radius:50%;background:var(--koraal);overflow:hidden;text-indent:20px;white-space:nowrap}.item.uitje{border-radius:2px;background:var(--groen)}.item.idee{border-radius:2px;background:none;box-shadow:inset 0 0 0 2px var(--zacht)}.feest{width:10px;height:10px;transform:rotate(45deg);background:#e9ad12;overflow:hidden;text-indent:20px}
+.band.rust>span{display:none}
+.dagpaneel{padding:14px 12px 16px;margin:4px 0 8px;border:2px solid var(--inkt);border-radius:4px;background:var(--lucht)}.dagpaneel h3{margin:0 0 4px}.dagpaneel .smal{margin-top:10px}
+.opdag{list-style:none;padding:0}.opdag li{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;border-bottom:1px solid var(--lijn);line-height:1.25}.stil.links{display:block;text-align:left}
+.dagpaneel summary{min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.dagpaneel label{display:block;margin-top:8px;font-weight:650;font-size:16px;color:var(--inkt)}
+.dagpaneel input{width:100%;min-height:48px;font:inherit;padding:8px 12px;border:2px solid var(--inkt);border-radius:4px;background:var(--papier);color:var(--inkt)}.dagpaneel input[type=time]{width:150px}.dagform .tweede{margin-top:14px}
+@media(min-width:700px){.week{grid-template-rows:34px 28px minmax(52px,auto)}.weken{padding:16px}.dagvak{text-align:left;grid-template-rows:34px 28px auto;border-left:1px solid var(--lijn)}.week .dagvak:nth-child(1){border-left:0}.cijfer{padding-left:8px}.week.koppen{grid-template-rows:auto;text-align:left}.koppen span{padding-left:8px}
+.inhoud{display:block;padding:4px 6px 8px}.item,.feest{width:auto;height:auto;text-indent:0;transform:none;white-space:normal;border-radius:3px;display:block;font-size:14px;line-height:1.25;padding:3px 6px;margin-bottom:3px;overflow-wrap:anywhere;color:var(--inkt)}.item.eigen{background:color-mix(in srgb,var(--koraal) 18%,var(--papier))}.item.uitje{background:color-mix(in srgb,var(--groen) 22%,var(--papier))}.feest{background:none;padding-left:2px;font-weight:650}.band.rust>span{display:inline}.dagpaneel{padding:18px 20px}}
+[hidden]{display:none!important}
+button{transition:transform 120ms cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.98)}
+.tweede{width:100%;min-height:56px;border:2px solid var(--inkt);border-radius:30px;background:none}
+h3{margin:24px 0 0;font-size:21px;font-weight:700;line-height:1.2}
+.tussen{font-size:21px;letter-spacing:-.01em;margin:24px 0 4px}
+.plannen{list-style:none;padding:0;margin:0}
+.plannen+.tweede{margin-top:16px}
+.plan{width:100%;padding:12px 0;display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:center;border:0;border-bottom:1px solid var(--lijn);background:none;text-align:left;font-weight:400;font-size:16px;line-height:1.35}
+.plan b{font-size:18px;font-weight:700}.plan b,.plan>span>span{display:block}.plan>span>span{color:var(--zacht)}
+.woord{font-size:16px;font-weight:700}.woord.rood{color:var(--rood)}.woord.oranje{color:var(--oranje)}.woord.groen{color:var(--groen)}
+.licht{width:24px;height:56px;flex:none}.licht rect{fill:#1d2b4f;stroke:#7487ab;stroke-width:1}.licht circle{fill:#3d4c70}
+.licht.rood .aan{fill:#ff5b4d}.licht.oranje .aan{fill:#ffab2e}.licht.groen .aan{fill:#3fd47c}
+.kop{display:flex;gap:16px;align-items:center;margin-top:4px}.kop .licht{width:36px;height:84px}
+.punten{list-style:none;padding:0;margin-top:4px}.punten li{padding:6px 0;border-bottom:1px solid var(--lijn)}.punten a,.dag a{color:var(--koraal);text-underline-offset:4px;display:inline-block;padding:10px 0}
+.dag{list-style:none;padding:0;margin:8px 0 0}.dag li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--lijn)}
+.dag .dagkop{display:block;font-weight:700;padding-top:20px}.tijd{font-variant-numeric:tabular-nums;font-weight:650}.dag p{color:var(--zacht)}
+input[type=date]{display:block;width:100%;min-height:52px;margin:8px 0 24px;padding:0 14px;font:400 18px Bricolage,"Trebuchet MS",sans-serif;color:var(--inkt);background:var(--papier);border:2px solid var(--zacht);border-radius:4px}
+label[for=dag]{margin-top:20px;font-weight:650;color:var(--inkt)}
+.balk .midden:only-child,.balk div:empty+.midden:last-child{margin-top:0}
+.laden{margin:auto;color:var(--zacht)}
+@media(max-height:740px){.boven+.kaart>svg{height:128px}.stempel{--koraal:#b32f16;--inkt:#1d2b4f;width:104px;height:104px;right:12px;bottom:12px;font-size:16px}.titel{margin-top:12px}h2{font-size:32px}.boven~.zin,.feiten{margin-top:8px;line-height:1.4}.boven~.advies{color:var(--opgeel);margin-top:8px;padding-block:6px}}
+@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
