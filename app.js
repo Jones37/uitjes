@@ -695,7 +695,7 @@ const meenemen = p => {
   };
   vak.open = meeOpen === p.id; vak.addEventListener("toggle", e => { if (e.target === vak) meeOpen = vak.open ? p.id : ""; });
   const boven = tasje(dag), vakken = tassen.map(tasje); vak.append(kop, maak("div", {}, ...vakken)); telOp();
-  const geheel = maak("section", {id: "inpakken"}, boven, vak, fout); geheel.bijRegen = waarom => { nat = waarom; for (const v of [boven, ...vakken]) v.teken(); };
+  const geheel = maak("section", {id: "inpakken"}, boven, vak, fout); geheel.bijRegen = waarom => { nat = waarom; for (const v of [boven, ...vakken]) if (!v.querySelector("form")) v.teken(); /* niet hertekenen terwijl iemand de lijst aanpast */ };
   return geheel;
 };
 
