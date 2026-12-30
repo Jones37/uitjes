@@ -319,15 +319,19 @@ const volgende = p => {
   };
   // Onderweg telt wat er zo komt, behalve als het eten van vandaag nog niet geregeld is.
   const straks = n <= 0 && komt.find(x => x.d === vandaag()), regel = eten();
+  // Vlak voor vertrek gaat inpakken voor alles: de avond ervoor vanaf 17:00 en op de dag zelf tot jullie weggaan.
+  const inpakken = () => {
+    if (!(n >= 0 && n <= 2 && p.mee)) return;
+    const t = p.mee.tassen.map(id => (data.tassen || []).find(q => q.id === id)).filter(Boolean), klaar = t.filter(q => q.items.every(i => (p.ingepakt || []).includes(q.id + ":" + i))).length;
+    if (klaar < t.length) return {kop: "Pak de tassen in", zin: `${klaar} van de ${t.length} klaar. ${n === 0 ? "Jullie gaan vandaag." : `Jullie gaan ${["vandaag", "morgen", "overmorgen"][n]}${stappen[0]?.wat === "Vertrek" ? " om " + stappen[0].tijd : ""} weg.`}`, mee: true, knop: "Inpaklijst openen"};
+  }, tas = inpakken();
+  if (tas && ((n === 1 && klok >= "17:00") || (n === 0 && klok < (stappen[0]?.tijd || "")))) return tas;
   if (straks && regel?.d !== vandaag()) {
     const bezigMet = stappen.filter(x => x.d === vandaag() && x.tijd <= klok).pop(), plek = x => bij(x) && bij(x) !== "geen" ? `${x.wat}: ${bij(x)}` : x.wat;
     return {kop: `${straks.tijd} ${plek(straks)}`, zin: bezigMet ? `Nu: ${plek(bezigMet)}.` : "Zo begint de dag.", stap: straks.wat, knop: "Bekijk deze stap"};
   }
   if (regel) return regel;
-  if (n >= 0 && n <= 2 && p.mee) {
-    const t = p.mee.tassen.map(id => (data.tassen || []).find(q => q.id === id)).filter(Boolean), klaar = t.filter(q => q.items.every(i => (p.ingepakt || []).includes(q.id + ":" + i))).length;
-    if (klaar < t.length) return {kop: "Pak de tassen in", zin: `${klaar} van de ${t.length} klaar. ${n === 0 ? "Jullie gaan vandaag." : `Jullie gaan ${["vandaag", "morgen", "overmorgen"][n]}${stappen[0]?.wat === "Vertrek" ? " om " + stappen[0].tijd : ""} weg.`}`, mee: true, knop: "Inpaklijst openen"};
-  }
+  if (tas) return tas;
   return {kop: n > 1 ? "Alles is geregeld" : "Jullie zijn er klaar voor", zin: komt[0] ? `Eerst: ${komt[0].wat}, ${dag(komt[0].d)} om ${komt[0].tijd}.` : "Geniet ervan."};
 };
 const stapKaart = (p, wissel) => {
@@ -638,11 +642,11 @@ const vulWeer = async p => {
 // ---- inpakken: vaste tassen, dicht tot je erop tikt. Vinkjes staan meteen goed en gaan op de achtergrond naar de opslag, zodat jullie dezelfde lijst zien. ----
 let rijtjeMee = Promise.resolve(), meeOpen = "";
 const meenemen = p => {
-  const vak = maak("details", {class: "mee", id: "mee"}), kop = maak("summary", {}), fout = maak("div", {role: "alert"}), regen = p.mee.regen || [];
+  const vak = maak("details", {class: "mee", id: "mee"}), kop = maak("summary", {}), fout = maak("div", {role: "alert"});
   let nat = "";
-  const tassen = p.mee.tassen.map(id => (data.tassen || []).find(t => t.id === id)).filter(Boolean), dag = {id: "dag", items: p.mee.dag};
+  const tassen = p.mee.tassen.map(id => (data.tassen || []).find(t => t.id === id)).filter(Boolean), dag = {id: "dag", items: p.mee.dag}, regen = (p.mee.regen || []).filter(x => !tassen.some(t => t.items.includes(x)));
   // regenspullen komen er vanzelf bij als er regen verwacht wordt
-  const inhoud = t => t === dag && nat ? [...regen, ...t.items.filter(x => !regen.includes(x))] : t.items, reden = (t, x) => t !== dag ? "" : nat && regen.includes(x) ? nat : p.mee.waarom?.[x], sleutel = (t, x) => t.id + ":" + x, erin = (t, x) => (p.ingepakt || []).includes(sleutel(t, x));
+  const inhoud = t => t === dag && nat ? [...regen, ...t.items.filter(x => !regen.includes(x))] : t.items, reden = (t, x) => t !== dag ? (nat && p.mee.regen?.includes(x) ? nat : "") : nat && regen.includes(x) ? nat : p.mee.waarom?.[x], sleutel = (t, x) => t.id + ":" + x, erin = (t, x) => (p.ingepakt || []).includes(sleutel(t, x));
   const pas = (doe, t, x) => {
     if (doe === "erbij") { if (!t.items.includes(x)) t.items.push(x); return; }
     p.ingepakt = (p.ingepakt || []).filter(y => y !== sleutel(t, x));
@@ -690,8 +694,8 @@ const meenemen = p => {
     teken(); vakje.teken = teken; return vakje;
   };
   vak.open = meeOpen === p.id; vak.addEventListener("toggle", e => { if (e.target === vak) meeOpen = vak.open ? p.id : ""; });
-  const boven = tasje(dag); vak.append(kop, maak("div", {}, ...tassen.map(tasje))); telOp();
-  const geheel = maak("section", {id: "inpakken"}, boven, vak, fout); geheel.bijRegen = waarom => { nat = waarom; boven.teken(); };
+  const boven = tasje(dag), vakken = tassen.map(tasje); vak.append(kop, maak("div", {}, ...vakken)); telOp();
+  const geheel = maak("section", {id: "inpakken"}, boven, vak, fout); geheel.bijRegen = waarom => { nat = waarom; for (const v of [boven, ...vakken]) v.teken(); };
   return geheel;
 };
 
